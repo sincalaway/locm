@@ -16,6 +16,8 @@ use sysinfo::System;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use llama_server_launcher_rs::hf_endpoint;
+
 const MAX_MODEL_DOWNLOAD_BYTES: u64 = 200 * 1024 * 1024 * 1024;
 const MIN_DOWNLOAD_FREE_RESERVE_BYTES: u64 = 256 * 1024 * 1024;
 const APP_SETTINGS_FILE: &str = "settings.json";
@@ -105,6 +107,18 @@ pub struct AppSettings {
     pub comfyui_directory: Option<String>,
     #[serde(default)]
     pub creations_directory: Option<String>,
+    /// Hugging Face 下载源；None 表示官方 huggingface.co。
+    #[serde(default)]
+    pub hf_endpoint: Option<String>,
+    /// 对话引擎硬件版本偏好：cpu / vulkan / cuda。
+    #[serde(default = "default_engine_variant")]
+    pub chat_engine_variant: String,
+    /// 媒体引擎（stable-diffusion.cpp）硬件版本偏好：cpu / vulkan / cuda。
+    #[serde(default = "default_engine_variant")]
+    pub media_engine_variant: String,
+}
+fn default_engine_variant() -> String {
+    "cpu".to_string()
 }
 fn default_language() -> String {
     "zh-CN".to_string()
@@ -119,6 +133,9 @@ impl Default for AppSettings {
             llama_server_path: None,
             comfyui_directory: None,
             creations_directory: None,
+            hf_endpoint: None,
+            chat_engine_variant: default_engine_variant(),
+            media_engine_variant: default_engine_variant(),
         }
     }
 }
@@ -298,6 +315,21 @@ pub fn load_settings(app: &AppHandle) -> Result<AppSettings, String> {
     if settings.model_directory.trim().is_empty() {
         settings.model_directory = app_data_dir(app)?.join("models").display().to_string();
     }
+    // 设置文件被手动改坏时回落到官方源，而不是拒绝启动。
+    settings.hf_endpoint = hf_endpoint::normalize(settings.hf_endpoint.as_deref()).unwrap_or(None);
+    hf_endpoint::set(settings.hf_endpoint.clone());
+    if !matches!(
+        settings.chat_engine_variant.as_str(),
+        "cpu" | "vulkan" | "cuda"
+    ) {
+        settings.chat_engine_variant = default_engine_variant();
+    }
+    if !matches!(
+        settings.media_engine_variant.as_str(),
+        "cpu" | "vulkan" | "cuda"
+    ) {
+        settings.media_engine_variant = default_engine_variant();
+    }
     Ok(settings)
 }
 
@@ -322,6 +354,19 @@ pub fn save_settings(app: &AppHandle, settings: AppSettings) -> Result<AppSettin
     let mut settings = settings;
     settings.model_directory = canonical.display().to_string();
     settings.llama_server_path = normalize_llama_server_path(settings.llama_server_path)?;
+    settings.hf_endpoint = hf_endpoint::normalize(settings.hf_endpoint.as_deref())?;
+    if !matches!(
+        settings.chat_engine_variant.as_str(),
+        "cpu" | "vulkan" | "cuda"
+    ) {
+        return Err("对话引擎硬件版本只能是 cpu、vulkan 或 cuda".to_string());
+    }
+    if !matches!(
+        settings.media_engine_variant.as_str(),
+        "cpu" | "vulkan" | "cuda"
+    ) {
+        return Err("媒体引擎硬件版本只能是 cpu、vulkan 或 cuda".to_string());
+    }
     settings.creations_directory = match settings.creations_directory.take() {
         Some(directory) if !directory.trim().is_empty() => {
             let directory = PathBuf::from(directory.trim());
@@ -339,6 +384,7 @@ pub fn save_settings(app: &AppHandle, settings: AppSettings) -> Result<AppSettin
     }
     let text = serde_json::to_vec_pretty(&settings).map_err(|error| error.to_string())?;
     fs::write(path, text).map_err(|error| format!("保存设置失败：{error}"))?;
+    hf_endpoint::set(settings.hf_endpoint.clone());
     Ok(settings)
 }
 
@@ -1017,10 +1063,7 @@ fn hf_client() -> Result<Client, String> {
 }
 
 fn is_huggingface_host(host: &str) -> bool {
-    host.eq_ignore_ascii_case("huggingface.co")
-        || host.to_ascii_lowercase().ends_with(".huggingface.co")
-        || host.eq_ignore_ascii_case("hf.co")
-        || host.to_ascii_lowercase().ends_with(".hf.co")
+    hf_endpoint::is_allowed_host(host)
 }
 
 fn hf_network_error_category(error: &reqwest::Error, causes: &str) -> &'static str {
@@ -1089,18 +1132,19 @@ fn huggingface_search_url(query: &str, category: &str) -> Result<String, String>
         return Err("请输入 2 到 120 个字符的模型关键词".to_string());
     }
     let query = percent_encode(query);
+    let base = hf_endpoint::base();
     let url = match category {
         "all" => format!(
-            "https://huggingface.co/api/models?search={query}&sort=downloads&direction=-1&limit=20"
+            "{base}/api/models?search={query}&sort=downloads&direction=-1&limit=20"
         ),
         "chat" => format!(
-            "https://huggingface.co/api/models?search={query}&filter=gguf&sort=downloads&direction=-1&limit=20"
+            "{base}/api/models?search={query}&filter=gguf&sort=downloads&direction=-1&limit=20"
         ),
         "image" => format!(
-            "https://huggingface.co/api/models?search={query}&pipeline_tag=text-to-image&sort=downloads&direction=-1&limit=20"
+            "{base}/api/models?search={query}&pipeline_tag=text-to-image&sort=downloads&direction=-1&limit=20"
         ),
         "video" => format!(
-            "https://huggingface.co/api/models?search={query}&pipeline_tag=text-to-video&sort=downloads&direction=-1&limit=20"
+            "{base}/api/models?search={query}&pipeline_tag=text-to-video&sort=downloads&direction=-1&limit=20"
         ),
         _ => return Err("模型分类无效；仅支持 all、chat、image 或 video".to_string()),
     };
@@ -1140,7 +1184,8 @@ fn huggingface_files_cancellable(
         return Err("模型仓库标识格式无效".to_string());
     }
     let url = format!(
-        "https://huggingface.co/api/models/{}?blobs=true",
+        "{}/api/models/{}?blobs=true",
+        hf_endpoint::base(),
         percent_encode(repo_id)
     );
     let response = hf_get(&url, "获取仓库文件")?;
@@ -1315,7 +1360,8 @@ where
     }
     let client = async_hf_client()?;
     let metadata_url = format!(
-        "https://huggingface.co/api/models/{}?blobs=true",
+        "{}/api/models/{}?blobs=true",
+        hf_endpoint::base(),
         percent_encode(repo_id)
     );
     let metadata_response =
@@ -1387,7 +1433,10 @@ where
     }
     let encoded_repo = percent_encode(repo_id);
     let encoded_file = percent_encode_path(file_name);
-    let url = format!("https://huggingface.co/{encoded_repo}/resolve/main/{encoded_file}");
+    let url = format!(
+        "{}/{encoded_repo}/resolve/main/{encoded_file}",
+        hf_endpoint::base()
+    );
     let mut response = download_hf_get(&client, &url, "下载模型", cancelled).await?;
     let final_url = response.url();
     if final_url.scheme() != "https"

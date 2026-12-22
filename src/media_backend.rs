@@ -16,6 +16,8 @@ use std::{
 };
 use tauri::AppHandle;
 
+use llama_server_launcher_rs::hf_endpoint;
+
 const MAX_MEDIA_FILES_PER_BUNDLE: usize = 32;
 const MAX_MEDIA_BUNDLE_BYTES: u64 = 200 * 1024 * 1024 * 1024;
 const MIN_FREE_RESERVE_BYTES: u64 = 512 * 1024 * 1024;
@@ -291,7 +293,8 @@ pub fn huggingface_media_files(repo_id: &str) -> Result<Vec<RemoteMediaFile>, St
     }
     let client = blocking_hf_client()?;
     let url = format!(
-        "https://huggingface.co/api/models/{}?blobs=true",
+        "{}/api/models/{}?blobs=true",
+        hf_endpoint::base(),
         encode(repo_id)
     );
     let response = client
@@ -372,10 +375,7 @@ fn async_hf_client() -> Result<reqwest::Client, String> {
 }
 
 fn is_hf_host(host: &str) -> bool {
-    host.eq_ignore_ascii_case("huggingface.co")
-        || host.to_ascii_lowercase().ends_with(".huggingface.co")
-        || host.eq_ignore_ascii_case("hf.co")
-        || host.to_ascii_lowercase().ends_with(".hf.co")
+    hf_endpoint::is_allowed_host(host)
 }
 
 async fn wait_for_cancel(cancelled: &AtomicBool) {
@@ -440,7 +440,8 @@ where
     }
     let client = async_hf_client()?;
     let details_url = format!(
-        "https://huggingface.co/api/models/{}?blobs=true",
+        "{}/api/models/{}?blobs=true",
+        hf_endpoint::base(),
         encode(repo_id)
     );
     let details_response = hf_get(&client, &details_url, cancelled).await?;
@@ -546,8 +547,10 @@ where
         ));
         let encoded_repo = encode(repo_id);
         let encoded_file = encode_path(&name);
-        let url =
-            format!("https://huggingface.co/{encoded_repo}/resolve/{revision}/{encoded_file}");
+        let url = format!(
+            "{}/{encoded_repo}/resolve/{revision}/{encoded_file}",
+            hf_endpoint::base()
+        );
         let mut response = match hf_get(&client, &url, cancelled).await {
             Ok(response) => response,
             Err(error) => {
@@ -845,17 +848,28 @@ fn allowed_weight_path(app: &AppHandle, input: &str) -> Result<PathBuf, String> 
     }
 }
 
-fn locate_sd_cli() -> Result<PathBuf, String> {
+fn locate_sd_cli(preferred_variant: &str) -> Result<PathBuf, String> {
     let statuses = crate::engine_manager::desktop_statuses().map_err(|error| error.to_string())?;
     let status = statuses
         .iter()
         .find(|item| item.engine == "stable-diffusion.cpp")
         .ok_or_else(|| "无法读取 stable-diffusion.cpp 安装状态".to_string())?;
     if status.installed_versions.is_empty() {
-        return Err("尚未安装 stable-diffusion.cpp；请先安装官方 CPU x64 引擎".to_string());
+        return Err("尚未安装 stable-diffusion.cpp；请先在概览页安装媒体引擎".to_string());
     }
-    for version in status.installed_versions.iter().rev() {
-        let root = PathBuf::from(&status.install_path).join(&version.tag);
+    // 优先设置中选择的硬件版本（CPU / Vulkan / CUDA），找不到再用其它已安装版本。
+    let preferred = status
+        .installed_versions
+        .iter()
+        .rev()
+        .filter(|version| version.variant == preferred_variant);
+    let others = status
+        .installed_versions
+        .iter()
+        .rev()
+        .filter(|version| version.variant != preferred_variant);
+    for version in preferred.chain(others) {
+        let root = PathBuf::from(&status.install_path).join(&version.directory);
         if let Some(path) = find_named_file(
             &root,
             if cfg!(windows) {
@@ -949,7 +963,10 @@ pub fn generate_media(
                 .to_string(),
         );
     }
-    let executable = locate_sd_cli()?;
+    let preferred_variant = crate::desktop_backend::load_settings(app)
+        .map(|settings| settings.media_engine_variant)
+        .unwrap_or_else(|_| "cpu".to_string());
+    let executable = locate_sd_cli(&preferred_variant)?;
     let output = output_path(app, &request.kind)?;
     let mut args: Vec<String> = Vec::new();
     if request.kind == "image" {

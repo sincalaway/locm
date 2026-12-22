@@ -198,7 +198,7 @@
   }
 
   function loadRunPreferences() {
-    const defaults = { context: "auto", flashAttention: "auto", kvCacheQ8: false, lanAccess: false, autoRestart: false };
+    const defaults = { context: "auto", flashAttention: "auto", kvCacheQ8: false, lanAccess: false, autoRestart: false, gpuLayers: "auto", extraArgs: "" };
     try {
       const saved = JSON.parse(localStorage.getItem("locm-run-preferences-v1") || "{}");
       return {
@@ -207,8 +207,37 @@
         kvCacheQ8: saved.kvCacheQ8 === true,
         lanAccess: saved.lanAccess === true,
         autoRestart: saved.autoRestart === true,
+        gpuLayers: validGpuLayers(saved.gpuLayers) ? String(saved.gpuLayers) : defaults.gpuLayers,
+        extraArgs: typeof saved.extraArgs === "string" ? saved.extraArgs.slice(0, 2000) : "",
       };
     } catch { return defaults; }
+  }
+  function validGpuLayers(value) {
+    if (["auto", "cpu", "all"].includes(value)) return true;
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 1 && number <= 999;
+  }
+  function renderGpuLayers() {
+    const value = state.runPreferences.gpuLayers;
+    const preset = ["auto", "cpu", "all"].includes(value) ? value : "custom";
+    $("#gpu-layers").value = preset;
+    $("#gpu-layers-custom-row").hidden = preset !== "custom";
+    if (preset === "custom") $("#gpu-layers-custom").value = value;
+    const capabilities = state.runCapabilities;
+    const locked = Boolean(state.runtime?.running);
+    $("#gpu-layers").disabled = locked;
+    $("#gpu-layers-custom").disabled = locked;
+    $("#extra-args").disabled = locked;
+    if ($("#extra-args").value !== state.runPreferences.extraArgs) $("#extra-args").value = state.runPreferences.extraArgs;
+    const variant = state.settings?.chatEngineVariant || "cpu";
+    const engineNote = variant === "cpu"
+      ? "当前偏好 CPU 版对话引擎，不会用到显卡；可在设置中切换到 Vulkan 或 CUDA 版并在概览页安装。"
+      : `当前偏好 ${variant === "cuda" ? "CUDA（NVIDIA）" : "Vulkan（通用显卡）"} 版对话引擎。`;
+    $("#gpu-layers-note").textContent = capabilities && !capabilities.nGpuLayers
+      ? "当前 llama-server 未确认支持 --n-gpu-layers，只能使用“自动”。"
+      : value === "auto"
+        ? `“自动”交给 llama-server 按显存适配层数。${engineNote}`
+        : value === "cpu" ? "强制只用 CPU（--n-gpu-layers 0）。" : `${engineNote}显存不足时请减少层数或改回“自动”。`;
   }
   function saveRunPreferences() {
     try { localStorage.setItem(RUN_PREFERENCES_KEY, JSON.stringify(state.runPreferences)); }
@@ -230,6 +259,7 @@
     $("#kv-cache-q8").checked = state.runPreferences.kvCacheQ8;
     $("#auto-restart").checked = state.runPreferences.autoRestart;
     $("#lan-access").checked = state.runPreferences.lanAccess;
+    renderGpuLayers();
     renderLanAccessNote();
     $("#context-current-label").textContent = `· ${state.runPreferences.context === "auto" ? "自动" : `${Number(state.runPreferences.context) / 1024}K`}`;
     renderRunCapabilityStatus();
@@ -248,6 +278,8 @@
       kvCacheQ8: Boolean(capabilities.cacheTypeK && capabilities.cacheTypeV && state.runPreferences.kvCacheQ8),
       lanAccess: state.runPreferences.lanAccess,
       autoRestart: state.runPreferences.autoRestart,
+      gpuLayers: capabilities.nGpuLayers ? state.runPreferences.gpuLayers : "auto",
+      extraArgs: state.runPreferences.extraArgs.trim(),
     };
   }
 
@@ -323,6 +355,8 @@
     else active.push("自动上下文（不传 --ctx-size）");
     active.push(`Flash Attention ${effective.flashAttention}`);
     if (effective.kvCacheQ8) active.push("K/V 缓存 q8_0");
+    active.push(effective.gpuLayers === "auto" ? "显卡层数自动" : effective.gpuLayers === "cpu" ? "仅 CPU" : effective.gpuLayers === "all" ? "全部层放显卡" : `${effective.gpuLayers} 层放显卡`);
+    if (effective.extraArgs) active.push(`额外参数 ${effective.extraArgs}`);
     active.push(effective.lanAccess ? "私有 IPv4 局域网绑定" : "仅 127.0.0.1");
     if (effective.autoRestart) active.push("崩溃后最多自动重启 3 次（1/3/8 秒退避）");
     $("#run-effective-options").textContent = `当前设置：${active.join("；")}。思考行为不强制覆盖模型模板。`;
@@ -576,6 +610,27 @@
     }
   }
 
+  const ENGINE_VARIANT_LABELS = { cpu: "CPU", vulkan: "Vulkan 显卡", cuda: "CUDA（NVIDIA）" };
+  function engineKey(engineId) { return engineId === "llama.cpp" || engineId === "chat" ? "chat" : "media"; }
+  function engineVariant(engine) {
+    const key = engineKey(engine) === "chat" ? "chatEngineVariant" : "mediaEngineVariant";
+    const value = state.settings?.[key];
+    return ["cpu", "vulkan", "cuda"].includes(value) ? value : "cpu";
+  }
+  function versionLabel(version) {
+    const variant = version.variant || "cpu";
+    return variant === "cpu" ? version.tag : `${version.tag} · ${ENGINE_VARIANT_LABELS[variant] || variant}`;
+  }
+  function isVersionInstalled(engineId, latest) {
+    const variant = latest.variant || "cpu";
+    return (state.engines.get(engineId)?.installedVersions || []).some((item) => item.tag === latest.tag && (item.variant || "cpu") === variant);
+  }
+  function suggestedVariant() {
+    const gpu = String(state.hardware?.gpuName || "");
+    if (/nvidia|geforce|rtx|quadro|tesla/i.test(gpu)) return "cuda";
+    if (/amd|radeon|intel|arc|iris/i.test(gpu)) return "vulkan";
+    return "cpu";
+  }
   function engineCardMarkup(engine, status) {
     const chat = engine.engine === "llama.cpp";
     const installed = status?.installedVersions || [];
@@ -585,7 +640,9 @@
     return `<article class="engine-card" data-engine="${id}">
       <div class="engine-card-top"><div><div class="engine-kicker">${purpose}</div><h3>${id}</h3></div><span class="status-pill ${installed.length ? "ready" : "empty"}">${installed.length ? `${installed.length} 个版本已安装` : "尚未安装"}</span></div>
       <p class="engine-description">${extra}。运行时来自官方 GitHub Releases 并在安装前校验 SHA-256。</p>
-      <div class="engine-meta"><div class="metadata-row"><span>已安装版本</span><strong>${installed.length ? installed.map((version) => escapeText(version.tag)).join("、") : "暂无"}</strong></div><div class="metadata-row path-row"><span>目录</span><code title="${escapeText(status?.installPath || "")}">${escapeText(status?.installPath || "读取中…")}</code></div></div>
+      <div class="engine-meta"><div class="metadata-row"><span>已安装版本</span><strong>${installed.length ? installed.map((version) => escapeText(versionLabel(version))).join("、") : "暂无"}</strong></div>
+      <div class="metadata-row"><span>硬件版本</span><select data-engine-variant aria-label="${id} 硬件版本">${["cpu", "vulkan", "cuda"].map((value) => `<option value="${value}"${engineVariant(id) === value ? " selected" : ""}>${ENGINE_VARIANT_LABELS[value]}</option>`).join("")}</select></div>
+      <small class="muted tiny" data-variant-hint>${(() => { const tip = suggestedVariant(); return tip === "cpu" ? "未检测到独立显卡时建议 CPU 版。" : `检测到显卡，建议 ${ENGINE_VARIANT_LABELS[tip]} 版${tip === "cuda" ? "（下载较大，含 CUDA 运行库；需较新的 NVIDIA 驱动）" : "（AMD / Intel / NVIDIA 通用）"}。`; })()}</small><div class="metadata-row path-row"><span>目录</span><code title="${escapeText(status?.installPath || "")}">${escapeText(status?.installPath || "读取中…")}</code></div></div>
       <div class="release-box" data-release hidden></div><div class="engine-progress" data-progress hidden></div><div class="engine-error" data-error hidden></div>
       <div class="engine-actions"><button class="button secondary" data-engine-action="check">检查官方版本</button><button class="button primary" data-engine-action="install">${installed.length ? "检查并更新" : "一键安装"}</button></div>
     </article>`;
@@ -636,14 +693,15 @@
       else if (known) error.hidden = true;
       if (installed) {
         status.className = "status-pill ready";
-        status.textContent = `已安装 · ${versions.map((version) => version.tag).join("、")}`;
-        description.textContent = "stable-diffusion.cpp 官方 sd-cli 已安装，可尝试真实图像与 Wan 视频推理。当前安装包为 CPU x64，不调用 GPU；模型及配套组件需另行下载或从 ComfyUI 只读选择。";
+        status.textContent = `已安装 · ${versions.map(versionLabel).join("、")}`;
+        const gpuInstalled = versions.some((version) => (version.variant || "cpu") !== "cpu");
+        description.textContent = `stable-diffusion.cpp 官方 sd-cli 已安装，可尝试真实图像与 Wan 视频推理。${gpuInstalled ? "已安装显卡版，生成时优先使用设置中选择的硬件版本。" : "当前只安装了 CPU 版，不调用显卡；可在概览页切换为 Vulkan 或 CUDA 版安装。"}模型及配套组件需另行下载或从 ComfyUI 只读选择。`;
         install.hidden = true;
         manage.hidden = false;
       } else {
         status.className = "status-pill empty";
         status.textContent = known ? "尚未安装" : "状态未知";
-        description.textContent = "画图和视频共用 stable-diffusion.cpp 官方 CPU x64 引擎；安装不会下载模型权重。GPU 版本未接入此安装器。";
+        description.textContent = "画图和视频共用 stable-diffusion.cpp 官方引擎（CPU、Vulkan 或 CUDA 版）；安装不会下载模型权重。";
         install.hidden = false;
         manage.hidden = true;
         install.textContent = state.mediaInstallBusy ? "查看安装进度" : known && state.mediaInstallSupported ? "前往概览安装" : "前往概览管理";
@@ -658,7 +716,7 @@
     if (loadError) { status.textContent = `无法读取引擎状态：${loadError}`; return; }
     const versions = state.engines.get("stable-diffusion.cpp")?.installedVersions || [];
     status.textContent = versions.length
-      ? `已安装 CPU x64 版本：${versions.map((version) => version.tag).join("、")}；GPU 不会被此构建使用。`
+      ? `已安装：${versions.map(versionLabel).join("、")}。`
       : "尚未安装 stable-diffusion.cpp；引擎检查不会自动安装或下载模型权重。";
   }
 
@@ -805,8 +863,8 @@
     const ramNote = Number.isFinite(available) && available > 0 ? ` · 当前可用系统内存 ${fmtBytes(available)}` : "";
     const selectedNote = selectedBytes ? `已选组件文件总大小 ${fmtBytes(selectedBytes)}${ramNote}；` : "";
     box.textContent = isVideo
-      ? `${selectedNote}文件大小不等于运行内存。当前 CPU 引擎不使用 GPU；Wan 33 帧任务可能需要大量资源，实际要求取决于权重和后端，不能保证可完成。`
-      : `${selectedNote}文件大小不等于运行内存。当前 CPU 引擎不使用 GPU；能否运行取决于模型所需组件与系统资源，速度不作承诺。`;
+      ? `${selectedNote}文件大小不等于运行内存。${engineVariant("media") === "cpu" ? "当前为 CPU 版引擎，不使用显卡；" : "将优先使用已安装的显卡版引擎；"}Wan 33 帧任务可能需要大量资源，实际要求取决于权重和后端，不能保证可完成。`
+      : `${selectedNote}文件大小不等于运行内存。${engineVariant("media") === "cpu" ? "当前为 CPU 版引擎，不使用显卡；" : "将优先使用已安装的显卡版引擎；"}能否运行取决于模型所需组件与系统资源，速度不作承诺。`;
   }
 
   async function chooseComfyUiDirectory() {
@@ -865,14 +923,15 @@
     const version = document.createElement("strong");
     version.textContent = `${latest.tag}${latest.prerelease ? " · 官方预览版" : ""}`;
     const detail = document.createElement("small");
-    detail.textContent = `${fmtBytes(Number(latest.sizeBytes))} · ${latest.assetName}`;
+    const runtimeBytes = (latest.runtimeAssets || []).reduce((sum, item) => sum + Number(item.sizeBytes || 0), 0);
+    detail.textContent = `${ENGINE_VARIANT_LABELS[latest.variant || "cpu"]} · ${fmtBytes(Number(latest.sizeBytes) + runtimeBytes)} · ${latest.assetName}${runtimeBytes ? ` + ${latest.runtimeAssets.map((item) => item.assetName).join("、")}` : ""}`;
     const digest = document.createElement("code");
     digest.textContent = `SHA-256 ${latest.sha256 || "未提供"}`;
     const link = document.createElement("a");
     link.href = latest.releaseUrl; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "查看官方 Release";
     box.append(version, detail, digest, link);
     const engineId = card.dataset.engine;
-    const installed = (state.engines.get(engineId)?.installedVersions || []).some((item) => item.tag === latest.tag);
+    const installed = isVersionInstalled(engineId, latest);
     if (install) {
       install.disabled = !state.mediaInstallSupported || state.engineInstallBusy.has(engineId === "llama.cpp" ? "chat" : "media") || installed;
       install.textContent = installed ? "最新版本已安装" : latest.prerelease ? "安装此预览版" : "安装此版本";
@@ -899,7 +958,8 @@
     const size = Number(latest.sizeBytes);
     const sizeLabel = Number.isFinite(size) && size > 0 ? fmtBytes(size) : "大小未知";
     const releaseType = latest.prerelease ? "官方预览版" : "官方版本";
-    return `将从官方 GitHub Releases 安装 ${latest.engine} ${latest.tag}（${releaseType}）。\n\n安装包：${latest.assetName}\n大小：${sizeLabel}\nSHA-256：${latest.sha256}\n来源：${latest.releaseUrl}\n\n继续下载并校验引擎？这不会下载模型权重，也不会自动启动引擎。`;
+    const runtimes = (latest.runtimeAssets || []).map((item) => `\n运行库：${item.assetName}（${fmtBytes(Number(item.sizeBytes))}，SHA-256 ${item.sha256}）`).join("");
+    return `将从官方 GitHub Releases 安装 ${latest.engine} ${latest.tag}（${releaseType} · ${ENGINE_VARIANT_LABELS[latest.variant || "cpu"]}）。\n\n安装包：${latest.assetName}\n大小：${sizeLabel}${runtimes}\nSHA-256：${latest.sha256}\n来源：${latest.releaseUrl}\n\n继续下载并校验引擎？这不会下载模型权重，也不会自动启动引擎。`;
   }
 
   async function installEngineFromLatest(engine, card = null) {
@@ -915,10 +975,9 @@
     let failure = "";
     let installed = false;
     try {
-      const latest = await invoke("engine_latest", { engine });
+      const latest = await invoke("engine_latest", { engine, variant: engineVariant(engine) });
       renderEngineRelease(card, latest);
-      const current = state.engines.get(canonicalEngineId(engine))?.installedVersions || [];
-      if (current.some((version) => version.tag === latest.tag)) {
+      if (isVersionInstalled(canonicalEngineId(engine), latest)) {
         setEngineInstallMessage(engine, `${latest.tag} 已安装；未下载文件。`);
         showToast(`${latest.engine} ${latest.tag} 已安装`);
         return;
@@ -937,6 +996,7 @@
         engine,
         allowPrerelease: Boolean(latest.prerelease),
         expectedTag: latest.tag,
+        variant: latest.variant || "cpu",
       });
       state.engines = new Map(statuses.map((item) => [item.engine, item]));
       installed = true;
@@ -971,14 +1031,31 @@
     check.addEventListener("click", async () => {
       check.disabled = true; check.textContent = "正在查询…"; errorBox.hidden = true;
       try {
-        const latest = await invoke("engine_latest", { engine });
+        const latest = await invoke("engine_latest", { engine, variant: engineVariant(engine) });
         renderEngineRelease(card, latest);
-        const already = (state.engines.get(card.dataset.engine)?.installedVersions || []).some((item) => item.tag === latest.tag);
+        const already = isVersionInstalled(card.dataset.engine, latest);
         install.disabled = !installSupported || already;
       } catch (error) { errorBox.textContent = `版本查询失败：${error}`; errorBox.hidden = false; }
       finally { check.disabled = state.engineInstallBusy.has(engine); check.textContent = "检查官方版本"; }
     });
     install.addEventListener("click", () => installEngineFromLatest(engine, card));
+    const variantSelect = $("[data-engine-variant]", card);
+    if (variantSelect) variantSelect.addEventListener("change", async () => {
+      const key = engine === "chat" ? "chatEngineVariant" : "mediaEngineVariant";
+      variantSelect.disabled = true;
+      try {
+        const current = state.settings || await invoke("app_settings");
+        state.settings = await invoke("save_app_settings", { settings: { ...current, [key]: variantSelect.value } });
+        const box = $("[data-release]", card); if (box) { box.hidden = true; box.replaceChildren(); }
+        install.textContent = (state.engines.get(card.dataset.engine)?.installedVersions || []).some((item) => (item.variant || "cpu") === variantSelect.value) ? "检查并更新" : "一键安装";
+        showToast(`${card.dataset.engine} 将优先使用 ${ENGINE_VARIANT_LABELS[variantSelect.value]} 版`);
+        if (engine === "chat") { await loadRunCapabilities(true); renderRunPreferences(); }
+        else renderMediaEngineBanners();
+      } catch (error) {
+        showToast(`保存硬件版本失败：${error}`, "error");
+        variantSelect.value = engineVariant(engine);
+      } finally { variantSelect.disabled = state.engineInstallBusy.has(engine); }
+    });
   }
 
   async function loadModels() {
@@ -2120,6 +2197,7 @@
       $("#settings-appearance").value = state.settings.appearance || "system";
       $("#settings-port").value = state.settings.apiPort || 8666;
       $("#settings-llama-server-path").value = state.settings.llamaServerPath || "";
+      renderHfEndpointSetting();
       applyAppearance(state.settings.appearance);
       applyLanguage(state.settings.language);
       renderModelStorage();
@@ -2179,8 +2257,11 @@
       ["#settings-llama-server-path-label", "llama-server 可执行文件", "llama-server executable"],
       ["#choose-llama-server-file", "选择文件", "Choose file"],
       ["#clear-llama-server-path", "恢复 LocM 管理的引擎", "Use the LocM-managed engine"],
-      ["#settings-llama-server-path-note", "选择后优先使用该文件；LocM 会检查其 --help 并仅传入已确认支持的参数。LocM 不会下载或更新此文件。当前仍按 CPU 参数启动，不代表已启用 GPU 推理。清空路径后使用 LocM 引擎管理中的 llama.cpp。", "When selected, LocM prefers this file and checks its --help before passing supported arguments. LocM will not download or update it. Startup remains CPU-configured; this does not enable GPU inference. Clear the path to use the llama.cpp engine managed by LocM."],
-      ["#settings-llama-server-path", "留空使用 LocM 管理的引擎", "Leave blank to use the LocM-managed engine"]
+      ["#settings-llama-server-path-note", "选择后优先使用该文件；LocM 会检查其 --help 并仅传入已确认支持的参数。LocM 不会下载或更新此文件。显卡层数按“运行”页设置传入，是否真正用到显卡取决于该文件本身的构建。清空路径后使用 LocM 引擎管理中的 llama.cpp。", "When selected, LocM prefers this file and checks its --help before passing supported arguments. LocM will not download or update it. GPU layers follow the Run page setting; whether the GPU is actually used depends on how this file was built. Clear the path to use the llama.cpp engine managed by LocM."],
+      ["#settings-llama-server-path", "留空使用 LocM 管理的引擎", "Leave blank to use the LocM-managed engine"],
+      ["#hf-endpoint-heading", "模型下载源", "Model download source"],
+      ["#settings-hf-endpoint-label", "Hugging Face 下载源", "Hugging Face endpoint"],
+      ["#settings-hf-endpoint-note", "影响模型搜索和下载（对话 GGUF 与画图/视频权重）。镜像返回的文件仍按官方仓库元数据核对大小与 SHA-256；不一致会拒绝保存。引擎仍从 GitHub 官方 Release 下载。", "Applies to model search and downloads (chat GGUF and image/video weights). Files from a mirror are still checked against the repository's size and SHA-256 metadata. Engines still download from official GitHub Releases."]
     ];
     settingText.forEach(([selector, zh, en]) => { const element = $(selector); if (element) element.textContent = text(zh, en); });
     $("#settings-creations-dir").placeholder = text("留空使用应用默认目录", "Leave blank to use the app's default folder");
@@ -2227,6 +2308,18 @@
       details.hidden = false;
     } finally { button.disabled = false; }
   }
+  function renderHfEndpointSetting() {
+    const value = state.settings?.hfEndpoint || "";
+    const preset = value === "" || value === "https://hf-mirror.com" ? value : "custom";
+    $("#settings-hf-endpoint-preset").value = preset;
+    $("#settings-hf-endpoint-custom").hidden = preset !== "custom";
+    $("#settings-hf-endpoint-custom").value = preset === "custom" ? value : "";
+  }
+  function selectedHfEndpoint() {
+    const preset = $("#settings-hf-endpoint-preset").value;
+    if (preset === "custom") return $("#settings-hf-endpoint-custom").value.trim() || null;
+    return preset || null;
+  }
   async function saveSettings(event) {
     event.preventDefault();
     const settings = {
@@ -2234,6 +2327,7 @@
       modelDirectory: $("#settings-model-dir").value.trim(),
       creationsDirectory: $("#settings-creations-dir").value.trim() || null,
       llamaServerPath: $("#settings-llama-server-path").value.trim() || null,
+      hfEndpoint: selectedHfEndpoint(),
       language: $("#settings-language").value,
       appearance: $("#settings-appearance").value,
       apiPort: Number($("#settings-port").value),
@@ -2719,6 +2813,19 @@
   $("#flash-attention").addEventListener("change", (event) => updateRunPreference("flashAttention", event.target.value));
   $("#kv-cache-q8").addEventListener("change", (event) => updateRunPreference("kvCacheQ8", event.target.checked));
   $("#auto-restart").addEventListener("change", (event) => updateRunPreference("autoRestart", event.target.checked));
+  $("#gpu-layers").addEventListener("change", (event) => {
+    const value = event.target.value;
+    if (value === "custom") {
+      const custom = Number($("#gpu-layers-custom").value);
+      updateRunPreference("gpuLayers", Number.isInteger(custom) && custom >= 1 && custom <= 999 ? String(custom) : "24");
+    } else updateRunPreference("gpuLayers", value);
+  });
+  $("#gpu-layers-custom").addEventListener("change", (event) => {
+    const custom = Math.round(Number(event.target.value));
+    if (Number.isInteger(custom) && custom >= 1 && custom <= 999) updateRunPreference("gpuLayers", String(custom));
+    else { showToast("显卡层数需为 1–999 的整数", "error"); renderGpuLayers(); }
+  });
+  $("#extra-args").addEventListener("change", (event) => updateRunPreference("extraArgs", event.target.value.slice(0, 2000)));
   $("#lan-access").addEventListener("change", (event) => {
     updateRunPreference("lanAccess", event.target.checked);
     renderLanAccessNote();
@@ -2756,6 +2863,9 @@
   $("#choose-creations-dir").addEventListener("click", chooseCreationsDirectory);
   $("#choose-llama-server-file").addEventListener("click", chooseLlamaServerFile);
   $("#clear-llama-server-path").addEventListener("click", () => { $("#settings-llama-server-path").value = ""; });
+  $("#settings-hf-endpoint-preset").addEventListener("change", (event) => {
+    $("#settings-hf-endpoint-custom").hidden = event.target.value !== "custom";
+  });
   $("#settings-language").addEventListener("change", (event) => applyLanguage(event.target.value));
   $("#settings-appearance").addEventListener("change", (event) => applyAppearance(event.target.value));
   $("#check-app-update").addEventListener("click", checkAppUpdate);

@@ -93,7 +93,7 @@ test("a tool result stays internal and the displayed plan continues without repl
   assert.deepEqual(task.plan, plan.steps);
   assert.equal(task.turns.at(-1).role, "user");
   assert.equal(task.turns.at(-1).internalType, "tool_result");
-  assert.match(task.turns.at(-1).content, /^【LocM 应用内部工作区工具结果；不是用户新请求】/);
+  assert.match(task.turns.at(-1).content, /^【loCMD 应用内部工作区工具结果；不是用户新请求】/);
   assert.deepEqual(preferredToolsForUserRequest(task.turns[0].content), ["create_folder", "edit_file"]);
 
   const nextAction = parseToolAction({ type: "tool_call", name: "edit_file", path: "README.md", old_text: "old", new_text: "new" });
@@ -195,7 +195,7 @@ test("a duplicate plan gets at most one explicit correction continuation", () =>
     turns: [
       { role: "user", content: "检查工作区" },
       { role: "assistant", content: '{"type":"plan","steps":["列出文件"]}' },
-      { role: "user", content: "【LocM 应用内部继续指令；不是用户新请求】执行计划" },
+      { role: "user", content: "【loCMD 应用内部继续指令；不是用户新请求】执行计划" },
       { role: "assistant", content: '{"type":"plan","steps":["重新列计划"]}' },
     ],
   };
@@ -203,13 +203,13 @@ test("a duplicate plan gets at most one explicit correction continuation", () =>
   const retry = appendDuplicatePlanRetry(task, 1);
   assert.deepEqual(retry, { status: "retry", retriesRemaining: 0 });
   assert.equal(task.turns.at(-1).role, "user");
-  assert.match(task.turns.at(-1).content, /^【LocM 应用内部继续指令；不是用户新请求】/);
+  assert.match(task.turns.at(-1).content, /^【loCMD 应用内部继续指令；不是用户新请求】/);
   assert.match(task.turns.at(-1).content, /不要重新生成或修改计划/);
   assert.match(task.turns.at(-1).content, /list_files/);
   const countBeforeExhaustedRetry = task.turns.length;
   assert.deepEqual(appendDuplicatePlanRetry(task, retry.retriesRemaining), { status: "exhausted", retriesRemaining: 0 });
   assert.equal(task.turns.length, countBeforeExhaustedRetry);
-  assert.equal(TOOL_RESULT_PREFIX, "【LocM 应用内部工作区工具结果；不是用户新请求】");
+  assert.equal(TOOL_RESULT_PREFIX, "【loCMD 应用内部工作区工具结果；不是用户新请求】");
 });
 
 test("Agent JSON parsing accepts one strict or fenced protocol object and handles braces in strings", () => {
@@ -270,7 +270,7 @@ test("malformed Agent output gets one internal correction retry, then safely exh
   const retry = appendMalformedResponseRetry(task, 1);
   assert.deepEqual(retry, { status: "retry", retriesRemaining: 0 });
   assert.equal(task.turns.at(-1).role, "user");
-  assert.match(task.turns.at(-1).content, /^【LocM 应用内部继续指令；不是用户新请求】/);
+  assert.match(task.turns.at(-1).content, /^【loCMD 应用内部继续指令；不是用户新请求】/);
   assert.match(task.turns.at(-1).content, /标准函数工具/);
   assert.match(task.turns.at(-1).content, /JSON tool_call对象/);
   assert.match(task.turns.at(-1).content, /MiniCPM5/);

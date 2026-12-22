@@ -23,7 +23,7 @@ WebView2 Runtime 是负责显示应用界面的浏览器运行时；本版应用
 
 ### Windows x64 GNU 便携测试包（v0.2.13 历史资产）
 
-从 v0.2.13 历史 Release 下载并完整解压 `locm-0.2.13-windows-x64-gnu-portable-test.zip`，然后运行 `windows-x64-gnu/local-engine-manager.exe`。不要移走或删除同目录的 `WebView2Loader.dll`。此压缩包不会安装快捷方式或 Windows 服务；运行它仍需要 WebView2 Runtime。该包从 Linux 交叉构建，未在真实 Windows 设备启动验证。
+从 v0.2.13 历史 Release 下载并完整解压 `locm-0.2.13-windows-x64-gnu-portable-test.zip`，然后运行 `windows-x64-gnu/locmd.exe`。不要移走或删除同目录的 `WebView2Loader.dll`。此压缩包不会安装快捷方式或 Windows 服务；运行它仍需要 WebView2 Runtime。该包从 Linux 交叉构建，未在真实 Windows 设备启动验证。
 
 ## Linux x86_64（v0.2.13 历史包）
 
@@ -48,10 +48,10 @@ sudo pacman -S --needed gtk3 webkit2gtk-4.1
 ```sh
 tar -xzf locm-0.2.13-linux-x86_64.tar.gz
 cd linux-x86_64
-./local-engine-manager
+./locmd
 ```
 
-若系统提示没有执行权限，可在解压目录运行 `chmod +x local-engine-manager` 后再试。该包没有桌面安装器或系统菜单快捷方式。
+若系统提示没有执行权限，可在解压目录运行 `chmod +x locmd` 后再试。该包没有桌面安装器或系统菜单快捷方式。
 
 ## 首次使用：引擎、模型分别准备
 
@@ -70,8 +70,8 @@ cd linux-x86_64
 
 - **Windows 提示 WebView2 缺失、窗口空白或程序无法显示界面：** 安装/修复 Microsoft WebView2 Evergreen Runtime；本版 NSIS 安装器缺少 Runtime 时会尝试联网运行微软 Bootstrapper。安装器中的 `WebView2Loader.dll` 只负责连接 Runtime，不是 Runtime 本身。
 - **Agent 工具调用不稳定或服务端拒绝工具字段：** v0.2.13不按模型名称限制可选的本地模型，会向当前模型提供固定的OpenAI `tools` schema，并在llama-server确实支持时启动 `--jinja`；旧服务端若以HTTP 400/422拒绝工具字段，会重试原文本协议。模型/模板不能原生调用时也可回退到通用JSON `tool_call`协议。标准 OpenAI/llama.cpp工具响应和 MiniCPM5 `<function>/<param>` XML（仅为额外适配）会映射到同一管线；不同模型遵循工具协议的能力可能不同。Agent页面“工作区工具”区域可逐个启用或关闭八个工具；默认全部开启，设置保存在本机。关闭的工具不发送给模型，并由前端和Rust后端双重拒绝。未知工具、字段、类型、多重调用会安全停止。工具只操作已选工作区；覆盖、编辑、删除和命令仍需应用审批卡，命令仍需系统原生确认。
-- **Linux 报 `libgtk-3.so.0`、`libwebkit2gtk-4.1.so.0` 或其他共享库缺失：** 按当前发行版安装 GTK 3、WebKitGTK 4.1 运行库及报错指出的依赖。可在终端运行 `ldd ./local-engine-manager` 查找标记为 `not found` 的库；该命令只用于定位，不会自动安装依赖。
-- **Linux 终端提示权限不足：** 在解压目录运行 `chmod +x local-engine-manager`，再从图形桌面会话运行 `./local-engine-manager`。这是桌面 GUI 程序，不适用于没有图形显示会话的纯 headless 环境。
+- **Linux 报 `libgtk-3.so.0`、`libwebkit2gtk-4.1.so.0` 或其他共享库缺失：** 按当前发行版安装 GTK 3、WebKitGTK 4.1 运行库及报错指出的依赖。可在终端运行 `ldd ./locmd` 查找标记为 `not found` 的库；该命令只用于定位，不会自动安装依赖。
+- **Linux 终端提示权限不足：** 在解压目录运行 `chmod +x locmd`，再从图形桌面会话运行 `./locmd`。这是桌面 GUI 程序，不适用于没有图形显示会话的纯 headless 环境。
 - **引擎安装或模型下载失败：** 检查网络/代理连接、目标磁盘余量和下载地址可达性；区分“引擎未安装”和“模型未导入/下载”。应用包本身不会补齐这些文件。
 - **Linux 提示 `GLIBC_x.y` 版本缺失：** 这表示程序所需的系统 ABI 高于当前系统提供的版本，单装 GTK/WebKitGTK 未必能解决。Tauri 也提醒 Linux 二进制与构建基线、glibc 版本有关；本项目没有承诺兼容所有发行版和旧版本。
 

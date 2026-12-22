@@ -125,7 +125,7 @@ fn client_for(url: &Url) -> Result<Client, String> {
         .redirect(Policy::none())
         .no_proxy()
         .resolve_to_addrs(&host, &addresses)
-        .user_agent("LocM local Agent web reader")
+        .user_agent("loCMD local Agent web reader")
         .build()
         .map_err(|error| format!("无法初始化安全网页客户端：{error}"))
 }

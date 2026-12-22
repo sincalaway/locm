@@ -55,8 +55,8 @@
     if (!prompt || prompt.length > 100) return null;
     if (IDENTITY_PATTERNS.some((pattern) => pattern.test(prompt))) {
       return /[\u3400-\u9fff]/u.test(prompt)
-        ? "我是 LocM 本地工作区 Agent，使用你在“运行”页面启动的本地模型回答问题。选择工作文件夹后，我可以查看、搜索和新建文件；覆盖、删除或运行命令前会先请求确认。"
-        : "I'm LocM's local workspace agent. I use the local model you start on the Run page. With a workspace selected, I can read, search, and create files; overwriting, deleting, or running commands requires your confirmation first.";
+        ? "我是 loCMD 本地工作区 Agent，使用你在“运行”页面启动的本地模型回答问题。选择工作文件夹后，我可以查看、搜索和新建文件；覆盖、删除或运行命令前会先请求确认。"
+        : "I'm loCMD's local workspace agent. I use the local model you start on the Run page. With a workspace selected, I can read, search, and create files; overwriting, deleting, or running commands requires your confirmation first.";
     }
     if (CAPABILITY_PATTERNS.some((pattern) => pattern.test(prompt))) {
       return /[\u3400-\u9fff]/u.test(prompt)
@@ -65,8 +65,8 @@
     }
     if (GREETING_PATTERNS.some((pattern) => pattern.test(prompt))) {
       return /[\u3400-\u9fff]/u.test(prompt)
-        ? "你好！我是 LocM 本地工作区 Agent。有什么我可以帮你？"
-        : "Hello! I'm LocM's local workspace agent. What can I help you with?";
+        ? "你好！我是 loCMD 本地工作区 Agent。有什么我可以帮你？"
+        : "Hello! I'm loCMD's local workspace agent. What can I help you with?";
     }
     return null;
   }

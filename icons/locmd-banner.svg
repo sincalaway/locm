@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1B2340"/><stop offset="1" stop-color="#0B1020"/></linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3EE6C4"/><stop offset="1" stop-color="#7C6CFF"/></linearGradient>
+  </defs>
+  <rect width="1280" height="400" rx="40" fill="url(#bg)"/>
+  <g transform="translate(110,70) scale(0.254)">
+    <path d="M736 316 A300 300 0 1 0 736 708" fill="none" stroke="url(#ring)" stroke-width="92" stroke-linecap="round"/>
+    <path d="M372 404 L480 512 L372 620" fill="none" stroke="#F4F6FB" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="540" y="580" width="132" height="58" rx="18" fill="#3EE6C4"/>
+  </g>
+  <text x="400" y="215" font-family="DejaVu Sans" font-weight="bold" font-size="132" fill="#F4F6FB" letter-spacing="-2">lo<tspan fill="url(#ring)">CMD</tspan></text>
+  <text x="404" y="285" font-family="Noto Sans CJK SC, DejaVu Sans" font-size="40" fill="#9AA6C4">本地大模型 · 画图 · 视频 · Agent 一体化工作台</text>
+</svg>

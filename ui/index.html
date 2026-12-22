@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
-  <title>本地 AI 工作台</title>
+  <title>loCMD · 本地 AI 工作台</title>
   <link rel="stylesheet" href="./app.css" />
   <link rel="stylesheet" href="./agent.css" />
   <link rel="stylesheet" href="./agent_improvements.css" />
@@ -26,7 +26,7 @@
 <body data-page="overview">
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#overview"><span class="brand-mark"><img src="./brand-mark.svg" alt="" aria-hidden="true"></span><span><strong>本地 AI 工作台</strong><small>LOCAL AI DESK</small></span></a>
+      <a class="brand" href="#overview"><span class="brand-mark"><img src="./brand-mark.svg" alt="" aria-hidden="true"></span><span><strong>loCMD</strong><small>本地 AI 工作台</small></span></a>
       <div class="nav-caption">工作区</div>
       <nav class="side-nav" aria-label="主导航">
         <a class="nav-item active" href="#overview" data-page="overview"><span>⌂</span>概览</a>
@@ -40,7 +40,7 @@
         <a class="nav-item" href="#monitor" data-page="monitor"><span>⌁</span>监测</a>
         <a class="nav-item" href="#settings" data-page="settings"><span>☷</span>设置</a>
       </nav>
-      <div class="sidebar-bottom"><div class="local-note"><i></i><div><strong>本地优先</strong><small>聊天内容留在此设备</small></div></div><small class="version">LocM</small></div>
+      <div class="sidebar-bottom"><div class="local-note"><i></i><div><strong>本地优先</strong><small>聊天内容留在此设备</small></div></div><small class="version">loCMD</small></div>
     </aside>
 
     <main class="main-content">
@@ -100,10 +100,10 @@
         <div id="models-installed" class="model-list card" role="tabpanel" aria-labelledby="model-tab-installed" tabindex="0" hidden><div class="empty-state">正在读取本地模型…</div></div>
         <div id="models-media" class="card model-info-panel" role="tabpanel" aria-labelledby="model-tab-media" tabindex="0" hidden>
           <div class="model-panel-heading"><div><h2>画图 / 视频模型管理</h2><p>下载已选 Hugging Face 仓库中的多个 Safetensors / GGUF 组件；已选 ComfyUI 权重只读扫描，不搬移、不改写。</p></div><a class="button secondary" href="#image">打开画图 / 视频</a></div>
-          <section class="comfyui-library"><div><h3>LocModel 已下载媒体组件</h3><p class="muted">组件保存在当前模型目录下的 media 文件夹；每个仓库版本固定并逐文件校验 SHA-256。</p></div><div id="managed-media-model-list" class="comfyui-model-list"><div class="empty-state">正在读取本地媒体组件…</div></div><button class="button secondary" id="refresh-media-models" type="button">刷新组件列表</button></section>
+          <section class="comfyui-library"><div><h3>loCMD 已下载媒体组件</h3><p class="muted">组件保存在当前模型目录下的 media 文件夹；每个仓库版本固定并逐文件校验 SHA-256。</p></div><div id="managed-media-model-list" class="comfyui-model-list"><div class="empty-state">正在读取本地媒体组件…</div></div><button class="button secondary" id="refresh-media-models" type="button">刷新组件列表</button></section>
           <section class="media-library-engine"><div><strong>stable-diffusion.cpp 共用引擎</strong><p id="media-engine-status" class="muted">正在读取安装状态…</p><p id="media-engine-latest" class="muted tiny">尚未检查官方版本</p></div><div class="media-library-actions"><button class="button secondary" id="media-engine-check" type="button">检查更新</button><a class="button secondary" href="#overview">概览引擎管理</a></div></section>
           <section class="media-recommendations" aria-labelledby="media-recommendations-title"><div><h3 id="media-recommendations-title">官方兼容指南中的可选组合</h3><p class="muted">这些按钮只打开指定仓库并预选指南列出的权重；请先查看动态文件大小、SHA-256 与模型许可证，再明确点击下载。</p></div><div class="media-recommendation-grid"><article class="media-recommendation-card"><h4>Qwen Image 2.1 · 文生图</h4><p>INT8 主模型 + 匹配的 Qwen Image 2.1 VAE 与 Qwen3-VL INT8 编码器，共 3 个组件；生成页需把编码器类型设为 Qwen LLM。</p><button class="button secondary" id="prepare-qwen-image" type="button">预选官方指南组件</button><a href="https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/models/qwen_image_2.1.md" target="_blank" rel="noopener noreferrer">查看 stable-diffusion.cpp 指南 ↗</a></article><article class="media-recommendation-card"><h4>Stable Diffusion 1.5 · 入门图像</h4><p>官方示例中的单个 Safetensors 主模型，不需额外 VAE 或文本编码器；文件大小及 CreativeML OpenRAIL-M 许可以仓库显示为准。</p><button class="button secondary" id="prepare-sd15-image" type="button">预选官方示例模型</button><a href="https://github.com/leejet/stable-diffusion.cpp" target="_blank" rel="noopener noreferrer">查看上游示例 ↗</a></article><article class="media-recommendation-card"><h4>Wan2.1 T2V 1.3B · 33 帧视频</h4><p>官方指南列出的主模型、Wan VAE 与 UMT5 编码器，三个组件来自同一仓库。CPU 生成可能耗时很长，文件大小不是运行内存需求。</p><button class="button secondary" id="prepare-wan-video" type="button">预选 3 个视频组件</button><a href="https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/models/wan.md" target="_blank" rel="noopener noreferrer">查看 Wan 指南 ↗</a></article></div></section>
-          <section class="comfyui-library"><div><h3>ComfyUI 模型文件夹（只读）</h3><p class="muted">选择 ComfyUI 根文件夹或其 models 文件夹。LocModel 只扫描常见子目录和权重扩展名，不复制、修改或删除原文件。</p></div><div class="comfyui-directory-row"><code id="comfyui-directory">尚未选择文件夹</code><div><button class="button secondary" id="choose-comfyui-directory" type="button">选择文件夹</button><button class="button secondary" id="scan-comfyui-directory" type="button" disabled>重新扫描</button></div></div><p id="comfyui-scan-status" class="muted tiny" aria-live="polite">未扫描</p><div id="comfyui-model-list" class="comfyui-model-list"><div class="empty-state">支持只读发现 checkpoints、diffusion_models、unet、loras、vae、text_encoders/clip、controlnet、embeddings 等常见目录。</div></div></section>
+          <section class="comfyui-library"><div><h3>ComfyUI 模型文件夹（只读）</h3><p class="muted">选择 ComfyUI 根文件夹或其 models 文件夹。loCMD 只扫描常见子目录和权重扩展名，不复制、修改或删除原文件。</p></div><div class="comfyui-directory-row"><code id="comfyui-directory">尚未选择文件夹</code><div><button class="button secondary" id="choose-comfyui-directory" type="button">选择文件夹</button><button class="button secondary" id="scan-comfyui-directory" type="button" disabled>重新扫描</button></div></div><p id="comfyui-scan-status" class="muted tiny" aria-live="polite">未扫描</p><div id="comfyui-model-list" class="comfyui-model-list"><div class="empty-state">支持只读发现 checkpoints、diffusion_models、unet、loras、vae、text_encoders/clip、controlnet、embeddings 等常见目录。</div></div></section>
           <div class="notice"><strong>兼容性边界</strong><span>媒体下载器只管理所选 safetensors / GGUF 数据文件，不运行仓库脚本；下载到多个组件不代表它们彼此兼容，许可证和所需组件以模型卡及 stable-diffusion.cpp 官方模型指南为准。</span></div>
         </div>
         <div id="models-download" class="card hf-library" role="tabpanel" aria-labelledby="model-tab-download" tabindex="0" hidden>
@@ -446,9 +446,9 @@
           <article class="card external-engine-card">
             <h2 id="external-engine-heading">复用已有 llama-server</h2>
             <label id="settings-llama-server-path-label" for="settings-llama-server-path">llama-server 可执行文件</label>
-            <div class="input-with-button"><input id="settings-llama-server-path" autocomplete="off" placeholder="留空使用 LocM 管理的引擎" /><button class="button secondary" id="choose-llama-server-file" type="button">选择文件</button></div>
-            <div class="settings-actions"><button class="text-button" id="clear-llama-server-path" type="button">恢复 LocM 管理的引擎</button></div>
-            <p id="settings-llama-server-path-note" class="muted tiny">选择后优先使用该文件；LocM 会检查其 --help 并仅传入已确认支持的参数。LocM 不会下载或更新此文件。显卡层数按“运行”页设置传入，是否真正用到显卡取决于该文件本身的构建。清空路径后使用 LocM 引擎管理中的 llama.cpp。</p>
+            <div class="input-with-button"><input id="settings-llama-server-path" autocomplete="off" placeholder="留空使用 loCMD 管理的引擎" /><button class="button secondary" id="choose-llama-server-file" type="button">选择文件</button></div>
+            <div class="settings-actions"><button class="text-button" id="clear-llama-server-path" type="button">恢复 loCMD 管理的引擎</button></div>
+            <p id="settings-llama-server-path-note" class="muted tiny">选择后优先使用该文件；loCMD 会检查其 --help 并仅传入已确认支持的参数。loCMD 不会下载或更新此文件。显卡层数按“运行”页设置传入，是否真正用到显卡取决于该文件本身的构建。清空路径后使用 loCMD 引擎管理中的 llama.cpp。</p>
           </article>
           <div class="settings-actions"><button class="button primary" type="submit">保存设置</button><span class="muted tiny" id="settings-status"></span></div>
         </form>

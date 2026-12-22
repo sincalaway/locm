@@ -8,7 +8,7 @@
     try {
       const version = String(await getVersion() ?? "").trim().replace(/^v/i, "");
       if (!version) return false;
-      element.textContent = `LocM · v${version}`;
+      element.textContent = `loCMD · v${version}`;
       return true;
     } catch {
       return false;

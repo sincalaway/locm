@@ -244,7 +244,7 @@ html,body{width:100%;min-width:0}
 /* Keep the chat workspace inside the page's actual content width at every breakpoint. */
 .chat-layout{margin-left:0;margin-right:0}
 
-/* Three-step local setup flow observed in LocModel's first-run overview. */
+/* Three-step local setup flow on the first-run overview. */
 .quick-start-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 16px;border:1px solid var(--line);border-radius:13px;background:var(--surface);box-shadow:var(--shadow)}
 .quick-start-step{display:flex;min-width:0;align-items:center;gap:10px;padding:13px 15px;border-right:1px solid var(--line)}
 .quick-start-step:last-child{border-right:0}
@@ -424,3 +424,4 @@ html,body{width:100%;min-width:0}
 @media(max-width:600px){.video-generation-form{gap:12px;padding:13px}.video-component-grid{grid-template-columns:minmax(0,1fr);gap:9px}.video-prompt-section textarea{min-height:115px}.video-output-settings{grid-template-columns:minmax(0,1fr) minmax(100px,.7fr)}.video-generation-actions .button.primary{flex:1}.video-output-card{padding:12px}.video-output-stage{min-height:225px;aspect-ratio:16/10}}
 
 .app-update-card{gap:10px}.app-update-details{display:grid;gap:7px;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--surface-alt);font-size:9px;line-height:1.6;overflow-wrap:anywhere}.app-update-details p{margin:0;white-space:pre-wrap}.app-update-details a{color:var(--green-dark)}
+.brand-mark{background:none!important;overflow:hidden}.brand-mark img{display:block;width:100%;height:100%}

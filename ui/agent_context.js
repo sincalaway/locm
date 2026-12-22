@@ -12,9 +12,9 @@
   const MAX_ACTIVE_PLAN_BYTES = 1800;
   const MAX_MESSAGE_BYTES = 30 * 1024;
   const MAX_HISTORY_MESSAGES = 50;
-  const INTERNAL_CONTINUATION_PREFIX = "【LocM 应用内部继续指令；不是用户新请求】";
-  const INTERNAL_TOOL_RESULT_PREFIX = "【LocM 应用内部工作区工具结果；不是用户新请求】";
-  const OMITTED_HISTORY_NOTE = "[LocM 上下文提示：为控制本次请求大小，较早的对话或工具结果已省略；保留了最初任务目标和最近消息。被省略的操作不代表已完成。若缺少必要信息，请重新检查工作区。]";
+  const INTERNAL_CONTINUATION_PREFIX = "【loCMD 应用内部继续指令；不是用户新请求】";
+  const INTERNAL_TOOL_RESULT_PREFIX = "【loCMD 应用内部工作区工具结果；不是用户新请求】";
+  const OMITTED_HISTORY_NOTE = "[loCMD 上下文提示：为控制本次请求大小，较早的对话或工具结果已省略；保留了最初任务目标和最近消息。被省略的操作不代表已完成。若缺少必要信息，请重新检查工作区。]";
   const CLIPPED_MESSAGE_NOTE = "\n…（消息过长，已截断）";
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();

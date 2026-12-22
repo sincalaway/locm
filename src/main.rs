@@ -51,7 +51,7 @@ fn run() -> AppResult<ExitCode> {
     if args.next().is_some() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "用法：llama-server-launcher-rs [engine.json 路径]，或 engine <status|latest|install|update>",
+            "用法：locmd-cli [engine.json 路径]，或 engine <status|latest|install|update>",
         )
         .into());
     }

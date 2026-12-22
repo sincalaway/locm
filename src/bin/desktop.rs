@@ -13,7 +13,7 @@ mod media_backend;
 #[path = "../schedule_backend.rs"]
 mod schedule_backend;
 
-use llama_server_launcher_rs::run_config::{
+use locmd::run_config::{
     build_server_args, lan_bind_host, probe_capabilities, RunPreferences, ServerCapabilities,
 };
 use serde::{Deserialize, Serialize};
@@ -356,7 +356,7 @@ mod runtime_shutdown_tests {
 
         assert!(
             !process_is_present(owned_pid),
-            "LocM-owned model process survived shutdown"
+            "loCMD-owned model process survived shutdown"
         );
         assert!(
             process_is_present(unrelated_pid),
@@ -415,7 +415,7 @@ mod runtime_shutdown_tests {
         shutdown_runtime_state(&state).unwrap();
         assert!(shutdown_started.elapsed() < Duration::from_secs(3));
         let error = startup.join().unwrap().unwrap_err();
-        assert!(error.contains("LocM 正在关闭"));
+        assert!(error.contains("loCMD 正在关闭"));
         assert!(pid.is_some(), "fake model server never started");
         assert!(
             !process_is_present(pid.unwrap()),
@@ -1240,7 +1240,7 @@ mod agent_local_model_diagnostics_tests {
             write_http_response(
                 &mut fallback_stream,
                 "200 OK",
-                r#"{"choices":[{"message":{"role":"assistant","content":"{\"type\":\"message\",\"message\":\"请使用 LocM 内置工具协议。\"}"}}]}"#,
+                r#"{"choices":[{"message":{"role":"assistant","content":"{\"type\":\"message\",\"message\":\"请使用 loCMD 内置工具协议。\"}"}}]}"#,
             );
             let first: serde_json::Value = serde_json::from_slice(&first_body).unwrap();
             let fallback: serde_json::Value = serde_json::from_slice(&fallback_body).unwrap();
@@ -1269,7 +1269,7 @@ mod agent_local_model_diagnostics_tests {
         assert!(fallback.get("parallel_tool_calls").is_none());
         assert_eq!(
             normalized,
-            r#"{"type":"message","message":"请使用 LocM 内置工具协议。"}"#
+            r#"{"type":"message","message":"请使用 loCMD 内置工具协议。"}"#
         );
     }
 
@@ -1926,7 +1926,7 @@ async fn agent_set_task_scope(
                 let message = format!(
                     "工作文件夹：{canonical_workspace}\n\n允许此 Agent 任务列出工作区内容、搜索并读取其中的文本文件。只读授权不会创建、修改或删除文件，也不会运行命令。选择“否”将拒绝工作区访问；任务会暂停且不会读取文件。"
                 );
-                if !confirm_agent_action(&app, "LocM Agent · 确认只读访问", &message) {
+                if !confirm_agent_action(&app, "loCMD Agent · 确认只读访问", &message) {
                     return Ok(None);
                 }
                 permissions
@@ -1946,7 +1946,7 @@ async fn agent_set_task_scope(
                 let message = format!(
                     "工作文件夹：{canonical_workspace}\n\n允许此 Agent 任务读取工作区内容，并在其中创建、写入或修改文件和文件夹；Agent 提出的删除文件或运行命令仍需单独审批。选择“否”将拒绝工作区访问，本轮会暂停且不会读取文件。若只想允许读取，请在权限菜单选择“只读”并单独确认。"
                 );
-                if !confirm_agent_action(&app, "LocM Agent · 确认工作区权限", &message) {
+                if !confirm_agent_action(&app, "loCMD Agent · 确认工作区权限", &message) {
                     return Ok(None);
                 }
                 permissions
@@ -2278,7 +2278,7 @@ async fn agent_write_file(
         if allow_overwrite
             && !confirm_agent_action(
                 &app,
-                "LocM Agent · 确认写入或覆盖文件",
+                "loCMD Agent · 确认写入或覆盖文件",
                 &agent_overwrite_confirmation_message(&workspace, &relative_path, &content),
             )
         {
@@ -2321,7 +2321,7 @@ async fn agent_edit_file(
             }
             if !confirm_agent_action(
                 &app,
-                "LocM Agent · 确认修改文件",
+                "loCMD Agent · 确认修改文件",
                 &agent_edit_confirmation_message(&workspace, &relative_path, &old_text, &new_text),
             ) {
                 return Ok(agent_workspace::EditFileOutcome {
@@ -2352,7 +2352,7 @@ async fn agent_delete_file(
         let message = format!(
             "工作文件夹：{workspace}\n将删除普通文件：{relative_path}\n\n此操作不可撤销。只有在路径与文件均正确时才选择“是”。"
         );
-        if !confirm_agent_action(&app, "LocM Agent · 确认删除文件", &message) {
+        if !confirm_agent_action(&app, "loCMD Agent · 确认删除文件", &message) {
             return Ok(false);
         }
         agent_workspace::delete_file(&workspace, &relative_path)
@@ -2375,7 +2375,7 @@ async fn agent_run_command(
     tauri::async_runtime::spawn_blocking(move || {
         require_agent_workspace_scope(&permissions, &task_id, &permission_token, &workspace)?;
         let message = agent_command_confirmation_message(&workspace, &program, &args);
-        if !confirm_agent_action(&app, "LocM Agent · 确认运行命令", &message) {
+        if !confirm_agent_action(&app, "loCMD Agent · 确认运行命令", &message) {
             return Ok(agent_workspace::CommandOutput {
                 success: false,
                 timed_out: false,
@@ -2775,7 +2775,7 @@ async fn start_local_model(
             .ok_or_else(|| "所选模型不在本地模型目录中".to_string())?;
         let state = app.state::<RuntimeState>();
         if state.shutting_down.load(Ordering::Acquire) {
-            return Err("LocM 正在关闭，不能启动模型".to_string());
+            return Err("loCMD 正在关闭，不能启动模型".to_string());
         }
         let mut data = state
             .inner
@@ -2863,7 +2863,7 @@ async fn start_local_model(
 
 /// llama-server 的最近一次运行日志（每次启动覆盖），用于启动失败时给出真实原因。
 fn server_log_path() -> PathBuf {
-    std::env::temp_dir().join("LocM").join("llama-server.log")
+    std::env::temp_dir().join("loCMD").join("llama-server.log")
 }
 
 fn server_log_handles() -> (Stdio, Stdio) {
@@ -2952,7 +2952,7 @@ fn spawn_server_ready(
     shutting_down: &AtomicBool,
 ) -> Result<Child, String> {
     if shutting_down.load(Ordering::Acquire) {
-        return Err("LocM 正在关闭，已取消模型启动".to_string());
+        return Err("loCMD 正在关闭，已取消模型启动".to_string());
     }
     let mut process = spawn_server(executable, args)?;
     if let Err(error) = wait_server_ready(&mut process, host, port, shutting_down) {
@@ -2986,7 +2986,7 @@ fn wait_server_ready(
             break;
         }
         if shutting_down.load(Ordering::Acquire) {
-            return Err("LocM 正在关闭，已取消模型启动".to_string());
+            return Err("loCMD 正在关闭，已取消模型启动".to_string());
         }
         if let Some(status) = process
             .try_wait()
@@ -3603,7 +3603,7 @@ fn main() {
                 schedule_stop.store(true, Ordering::Release);
                 if let Some(state) = app_handle.try_state::<RuntimeState>() {
                     if let Err(error) = shutdown_runtime_state(&state) {
-                        eprintln!("LocM 关闭时停止本机模型失败：{error}");
+                        eprintln!("loCMD 关闭时停止本机模型失败：{error}");
                     }
                 }
             }

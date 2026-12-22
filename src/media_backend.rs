@@ -16,7 +16,7 @@ use std::{
 };
 use tauri::AppHandle;
 
-use llama_server_launcher_rs::hf_endpoint;
+use locmd::hf_endpoint;
 
 const MAX_MEDIA_FILES_PER_BUNDLE: usize = 32;
 const MAX_MEDIA_BUNDLE_BYTES: u64 = 200 * 1024 * 1024 * 1024;
@@ -348,7 +348,7 @@ fn blocking_hf_client() -> Result<reqwest::blocking::Client, String> {
         }
     };
     reqwest::blocking::Client::builder()
-        .user_agent(concat!("local-engine-manager/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("locmd/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(60))
         .redirect(Policy::custom(allow))
@@ -366,7 +366,7 @@ fn async_hf_client() -> Result<reqwest::Client, String> {
         }
     };
     reqwest::Client::builder()
-        .user_agent(concat!("local-engine-manager/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("locmd/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(60 * 60 * 3))
         .redirect(Policy::custom(allow))

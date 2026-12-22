@@ -3,8 +3,8 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.LocmAgentProtocol = api;
 })(globalThis, function () {
-  const CONTINUATION_PREFIX = "【LocM 应用内部继续指令；不是用户新请求】";
-  const TOOL_RESULT_PREFIX = "【LocM 应用内部工作区工具结果；不是用户新请求】";
+  const CONTINUATION_PREFIX = "【loCMD 应用内部继续指令；不是用户新请求】";
+  const TOOL_RESULT_PREFIX = "【loCMD 应用内部工作区工具结果；不是用户新请求】";
   const TOOL_ROUTING_GUIDANCE = "工具意图路由：仅当用户要新建的目标本身是文件夹或目录时，才在计划已展示后调用 create_folder；如果文件夹只是存放位置，而用户要在其中新建文件、脚本或命令文件，应使用 write_file，不能把存放位置误当成新建目录目标。不得用 write_file 或 run_command 创建目录。所有文件工具 path 都是工作区内的具体相对路径，不支持通配符；列出工作区根目录必须使用 path=\".\"，不要用 .**、*、glob 等模式。用户要求修改已有文件内容时优先用 edit_file；先用 read_file 获取精确 old_text，再提交唯一匹配的 old_text/new_text，不得为了省事用 write_file 重写整个现有文件。缺少文件内容或精确片段时先读取；匹配不存在或不唯一时安全停止并说明。对本轮新建或修改的交付文件，write_file、edit_file 或经用户批准的覆盖成功后，必须立刻用 read_file 回读同一路径，并对照用户目标检查实际内容；代码或配置按任务需要运行适当测试。回读失败、结果受截断或内容不匹配时，不得声称验收通过；先修正并再次回读，若 read_file 未启用则如实说明无法回读验证。web_search/web_fetch 只在用户明确需要公开网页信息时使用；它们会向外部网站发送搜索词或请求。每次工具结果都是应用内部上下文，不是用户新任务；保持当前已展示计划并实时继续下一步，不要重新规划或停在通用进度。edit_file 和其他副作用必须保留用户审批与系统原生确认。";
   const encoder = new TextEncoder();
   const TOOL_ARGUMENTS = Object.freeze({

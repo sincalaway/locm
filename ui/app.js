@@ -368,7 +368,7 @@
     const blockedReason = !capabilities
       ? "正在检查当前 llama-server 的参数能力…"
       : !requiredArgsSupported
-        ? "无法启动：未从当前 llama-server 的 --help 确认必需的 --model、--host、--port 参数。请检查已选引擎或安装 LocM 管理的 llama.cpp；不会发送未确认的参数。"
+        ? "无法启动：未从当前 llama-server 的 --help 确认必需的 --model、--host、--port 参数。请检查已选引擎或安装 loCMD 管理的 llama.cpp；不会发送未确认的参数。"
         : state.runtime.running
           ? "模型已在运行；如需启动其他模型，请先停止当前模型。"
           : !modelSelected
@@ -580,7 +580,7 @@
         ? externalEngineVerified
           ? "外部 llama-server 参数检查通过"
           : state.runCapabilities
-            ? "外部引擎不可用；请检查路径或恢复 LocM 引擎"
+            ? "外部引擎不可用；请检查路径或恢复 loCMD 引擎"
             : "已选择外部引擎；打开运行页进行参数检查"
         : engineReady
           ? "llama.cpp 已安装"
@@ -780,7 +780,7 @@
   }
 
   function mediaInventory() {
-    const managed = (state.mediaModels || []).map((item) => ({ ...item, source: "LocModel 媒体目录" }));
+    const managed = (state.mediaModels || []).map((item) => ({ ...item, source: "loCMD 媒体目录" }));
     const imported = (state.comfyuiScan?.files || [])
       .filter((item) => /\.(safetensors|gguf)$/i.test(item.name || item.path || ""))
       .map((item) => ({ ...item, format: String(item.path || item.name).split(".").pop().toLowerCase(), source: `ComfyUI · ${item.category}` }));
@@ -2256,16 +2256,16 @@
       ["#external-engine-heading", "复用已有 llama-server", "Use an existing llama-server"],
       ["#settings-llama-server-path-label", "llama-server 可执行文件", "llama-server executable"],
       ["#choose-llama-server-file", "选择文件", "Choose file"],
-      ["#clear-llama-server-path", "恢复 LocM 管理的引擎", "Use the LocM-managed engine"],
-      ["#settings-llama-server-path-note", "选择后优先使用该文件；LocM 会检查其 --help 并仅传入已确认支持的参数。LocM 不会下载或更新此文件。显卡层数按“运行”页设置传入，是否真正用到显卡取决于该文件本身的构建。清空路径后使用 LocM 引擎管理中的 llama.cpp。", "When selected, LocM prefers this file and checks its --help before passing supported arguments. LocM will not download or update it. GPU layers follow the Run page setting; whether the GPU is actually used depends on how this file was built. Clear the path to use the llama.cpp engine managed by LocM."],
-      ["#settings-llama-server-path", "留空使用 LocM 管理的引擎", "Leave blank to use the LocM-managed engine"],
+      ["#clear-llama-server-path", "恢复 loCMD 管理的引擎", "Use the loCMD-managed engine"],
+      ["#settings-llama-server-path-note", "选择后优先使用该文件；loCMD 会检查其 --help 并仅传入已确认支持的参数。loCMD 不会下载或更新此文件。显卡层数按“运行”页设置传入，是否真正用到显卡取决于该文件本身的构建。清空路径后使用 loCMD 引擎管理中的 llama.cpp。", "When selected, loCMD prefers this file and checks its --help before passing supported arguments. loCMD will not download or update it. GPU layers follow the Run page setting; whether the GPU is actually used depends on how this file was built. Clear the path to use the llama.cpp engine managed by loCMD."],
+      ["#settings-llama-server-path", "留空使用 loCMD 管理的引擎", "Leave blank to use the loCMD-managed engine"],
       ["#hf-endpoint-heading", "模型下载源", "Model download source"],
       ["#settings-hf-endpoint-label", "Hugging Face 下载源", "Hugging Face endpoint"],
       ["#settings-hf-endpoint-note", "影响模型搜索和下载（对话 GGUF 与画图/视频权重）。镜像返回的文件仍按官方仓库元数据核对大小与 SHA-256；不一致会拒绝保存。引擎仍从 GitHub 官方 Release 下载。", "Applies to model search and downloads (chat GGUF and image/video weights). Files from a mirror are still checked against the repository's size and SHA-256 metadata. Engines still download from official GitHub Releases."]
     ];
     settingText.forEach(([selector, zh, en]) => { const element = $(selector); if (element) element.textContent = text(zh, en); });
     $("#settings-creations-dir").placeholder = text("留空使用应用默认目录", "Leave blank to use the app's default folder");
-    $("#settings-llama-server-path").placeholder = text("留空使用 LocM 管理的引擎", "Leave blank to use the LocM-managed engine");
+    $("#settings-llama-server-path").placeholder = text("留空使用 loCMD 管理的引擎", "Leave blank to use the loCMD-managed engine");
     const appearanceOptions = $("#settings-appearance").options;
     if (appearanceOptions.length === 3) {
       ["跟随系统", "浅色", "深色"].forEach((zh, index) => { appearanceOptions[index].textContent = text(zh, ["System", "Light", "Dark"][index]); });

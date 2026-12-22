@@ -1,5 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="LocM 本地工作区标记">
-  <path d="M128 384V144h256v64H192v112h112v-80h64v144H128Z" fill="#C95F3F"/>
-  <circle cx="256" cy="256" r="34" fill="#202A26"/>
-  <circle cx="256" cy="256" r="13" fill="#F6F1E8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="loCMD">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B2340"/>
+      <stop offset="1" stop-color="#0B1020"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3EE6C4"/>
+      <stop offset="1" stop-color="#7C6CFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <!-- local "C" ring: an open circle like a chip/orbit, gap on the right -->
+  <path d="M736 316 A300 300 0 1 0 736 708" fill="none" stroke="url(#ring)" stroke-width="92" stroke-linecap="round"/>
+  <!-- command prompt chevron -->
+  <path d="M372 404 L480 512 L372 620" fill="none" stroke="#F4F6FB" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- cursor block -->
+  <rect x="540" y="580" width="132" height="58" rx="18" fill="#3EE6C4"/>
 </svg>

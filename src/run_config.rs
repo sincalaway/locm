@@ -27,7 +27,7 @@ fn default_gpu_layers() -> String {
     "auto".to_string()
 }
 
-/// 由 LocM 自己管理、不允许在额外参数里覆盖的选项。
+/// 由 loCMD 自己管理、不允许在额外参数里覆盖的选项。
 const MANAGED_OPTIONS: &[&str] = &[
     "-m",
     "--model",
@@ -172,7 +172,7 @@ pub fn split_extra_args(text: &str) -> Result<Vec<String>, String> {
     Ok(args)
 }
 
-/// 校验额外参数：选项必须出现在当前 llama-server 的 `--help` 中，且不能覆盖 LocM 管理的选项。
+/// 校验额外参数：选项必须出现在当前 llama-server 的 `--help` 中，且不能覆盖 loCMD 管理的选项。
 pub fn validate_extra_args(
     text: &str,
     capabilities: &ServerCapabilities,

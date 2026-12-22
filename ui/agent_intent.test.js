@@ -4,12 +4,12 @@ const { directReply, createFolderRequest } = require("./agent_intent.js");
 
 test("answers a simple Chinese identity question without a model or workspace", () => {
   const reply = directReply("你是谁？");
-  assert.match(reply, /LocM 本地工作区 Agent/);
+  assert.match(reply, /loCMD 本地工作区 Agent/);
   assert.match(reply, /先请求确认/);
 });
 
 test("answers English identity, capability, and greeting prompts directly", () => {
-  assert.match(directReply("Who are you?"), /LocM's local workspace agent/);
+  assert.match(directReply("Who are you?"), /loCMD's local workspace agent/);
   assert.match(directReply("What can you do?"), /read, search, and create files/);
   assert.match(directReply("Hello!"), /What can I help you with/);
 });

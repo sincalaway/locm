@@ -37,7 +37,7 @@ docs/ARCHITECTURE.md       项目架构说明
 `desktop` Cargo feature 是可选的：默认 `cargo test` / CLI 构建不会要求 Tauri 桌面系统库；桌面开发使用：
 
 ```sh
-cargo run --features desktop --bin local-engine-manager
+cargo run --features desktop --bin locmd
 ```
 
 前端目前是静态原生 JS，没有 React、Tailwind、Vite 或独立 Node 服务。若未来引入前端打包器，应以单一 `ui/` 构建产物供 `tauri.conf.json` 的 `frontendDist` 使用，不要复制 Rust 命令或模型下载逻辑。

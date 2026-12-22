@@ -1,10 +1,10 @@
 [package]
-name = "llama-server-launcher-rs"
+name = "locmd"
 version = "0.3.0"
 edition = "2021"
-description = "Minimal Rust launcher with verified local inference runtime installers"
+description = "loCMD: local LLM, image/video generation and agent desktop with verified official engine installers"
 license = "MIT"
-default-run = "local-engine-manager"
+default-run = "locmd"
 
 [features]
 default = ["cli"]
@@ -12,12 +12,12 @@ cli = []
 desktop = ["dep:tauri", "dep:tauri-plugin-dialog"]
 
 [[bin]]
-name = "llama-server-launcher-rs"
+name = "locmd-cli"
 path = "src/main.rs"
 required-features = ["cli"]
 
 [[bin]]
-name = "local-engine-manager"
+name = "locmd"
 path = "src/bin/desktop.rs"
 required-features = ["desktop"]
 

@@ -397,7 +397,7 @@ fn default_engines_root() -> AppResult<PathBuf> {
     {
         let local = env::var_os("LOCALAPPDATA")
             .ok_or_else(|| invalid("未找到 LOCALAPPDATA，无法确定当前用户的数据目录"))?;
-        return Ok(PathBuf::from(local).join("LocM").join("engines"));
+        return Ok(PathBuf::from(local).join("loCMD").join("engines"));
     }
     #[cfg(target_os = "macos")]
     {
@@ -405,19 +405,19 @@ fn default_engines_root() -> AppResult<PathBuf> {
         return Ok(PathBuf::from(home)
             .join("Library")
             .join("Application Support")
-            .join("LocM")
+            .join("loCMD")
             .join("engines"));
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         if let Some(data_home) = env::var_os("XDG_DATA_HOME") {
-            return Ok(PathBuf::from(data_home).join("locm").join("engines"));
+            return Ok(PathBuf::from(data_home).join("locmd").join("engines"));
         }
         let home = env::var_os("HOME").ok_or_else(|| invalid("未找到 HOME 环境变量"))?;
         return Ok(PathBuf::from(home)
             .join(".local")
             .join("share")
-            .join("locm")
+            .join("locmd")
             .join("engines"));
     }
     #[allow(unreachable_code)]
@@ -435,7 +435,7 @@ fn client() -> AppResult<Client> {
         }
     };
     Ok(Client::builder()
-        .user_agent(concat!("locm-engine-manager/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("locmd/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(600))
         .redirect(Policy::custom(allowed_redirect))

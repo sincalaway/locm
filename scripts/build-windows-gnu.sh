@@ -31,4 +31,4 @@ fi
 export LOCM_WINDOWS_GNU_LINKER="$linker"
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$repo_root/scripts/windows-gnu-linker.sh"
 cd "$repo_root"
-exec "$cargo_bin" build --release --locked --features desktop --bin local-engine-manager --target x86_64-pc-windows-gnu "$@"
+exec "$cargo_bin" build --release --locked --features desktop --bin locmd --target x86_64-pc-windows-gnu "$@"

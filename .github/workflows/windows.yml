@@ -25,13 +25,13 @@ jobs:
         run: cargo test --locked --target x86_64-pc-windows-msvc
 
       - name: Build release executable
-        run: cargo build --release --locked --bin llama-server-launcher-rs --target x86_64-pc-windows-msvc
+        run: cargo build --release --locked --bin locmd-cli --target x86_64-pc-windows-msvc
 
       - name: Upload executable artifact
         uses: actions/upload-artifact@v4
         with:
-          name: llama-server-launcher-rs-windows-x64
-          path: target/x86_64-pc-windows-msvc/release/llama-server-launcher-rs.exe
+          name: locmd-cli-windows-x64
+          path: target/x86_64-pc-windows-msvc/release/locmd-cli.exe
           if-no-files-found: error
           retention-days: 14
   windows-x64-gnu-cross:
@@ -49,4 +49,4 @@ jobs:
       - name: Build with the maintained Kernel32 linker normalization
         run: ./scripts/build-windows-gnu.sh
       - name: Verify Windows x64 executable format
-        run: x86_64-w64-mingw32-objdump -f target/x86_64-pc-windows-gnu/release/local-engine-manager.exe | grep 'pei-x86-64'
+        run: x86_64-w64-mingw32-objdump -f target/x86_64-pc-windows-gnu/release/locmd.exe | grep 'pei-x86-64'

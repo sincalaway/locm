@@ -1,6 +1,6 @@
 //! Hugging Face 下载源（官方站点或镜像）。
 //!
-//! LocM 默认访问 `https://huggingface.co`。在 Hugging Face 难以直连的网络中，用户可以在设置里
+//! loCMD 默认访问 `https://huggingface.co`。在 Hugging Face 难以直连的网络中，用户可以在设置里
 //! 改为 `https://hf-mirror.com` 或自己的 HTTPS 镜像。镜像只替换“请求起点”的主机：
 //! 路径、仓库标识、文件名的校验以及 LFS SHA-256 校验都保持不变，所以镜像返回的内容
 //! 仍必须与官方仓库元数据一致才会被保存。

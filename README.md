@@ -130,7 +130,7 @@ locmd-cli ./engine.json                       # 按 JSON 配置直接启动 llam
 cargo run --features desktop --bin locmd          # 开发运行桌面版
 cargo test --locked --features desktop            # 全部测试
 node --test ui/*.test.js                          # 前端测试
-npx @tauri-apps/cli@2 build --features desktop    # 打包（Windows: nsis；Linux: --bundles deb,appimage）
+npx @tauri-apps/cli@2 build --features desktop -- --no-default-features  # 打包（Windows: nsis；Linux: --bundles deb,appimage）
 ```
 
 推送 `v*` 标签时，GitHub Actions（`.github/workflows/release.yml`）会在 Windows 和 Linux 上分别测试、打包，并把安装包上传到同名 Release。Linux 上交叉构建 Windows 安装器的方法见 `scripts/build-windows-nsis.sh` 与 `scripts/build-windows-gnu.sh`。

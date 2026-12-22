@@ -1,6 +1,38 @@
 # llama-server-launcher-rs
 一个独立的 Rust MVP：保留原有 `llama-server` 配置启动示例，并新增两个彼此独立的本地引擎安装流程。它不是 LocModel 的源码，也不包含 LocModel 品牌资产或官方背书。
 
+## v0.3.0 更新（对照 LocModel 3.8.5 的功能补齐与修复）
+
+本版以用户提供的 LocModel 3.8.5 Windows 程序（`LocModel.exe`，PE 版本信息 3.8.5）为**功能参考**：只从可执行文件中读取模块名称与界面文字，梳理它具备而 LocM 缺少的能力，再独立实现；没有复制其代码、模型目录数据、品牌资源，也不涉及激活或付费部分。
+
+### 新增
+
+- **显卡加速引擎（Vulkan / CUDA）。** 概览页每个引擎卡片新增“硬件版本”选择：CPU、Vulkan（AMD / Intel / NVIDIA 通用）、CUDA（NVIDIA）。会根据检测到的显卡给出建议。仍只从官方 GitHub Release 下载，按 GitHub API 提供的 SHA-256 校验后安全解包。
+  - llama.cpp：Windows 使用 `-bin-win-vulkan-x64.zip`、`-bin-win-cuda-12.4-x64.zip`；Linux 使用 `-bin-ubuntu-vulkan-x64.tar.gz`、`-bin-ubuntu-cuda-12.8-x64.tar.gz`。
+  - stable-diffusion.cpp：Windows 使用 `-bin-win-vulkan-x64.zip`、`-bin-win-cuda12-x64.zip`；Linux 提供 Vulkan 版（官方无 Linux CUDA 包）。
+  - CUDA 版会同时下载官方配套运行库（`cudart-…`），同样逐个校验 SHA-256，并合并到同一目录；Release 缺少配套运行库时跳过该版本，不会装出半套。
+  - 不同硬件版本可以并存：CPU 版仍装在 `<版本>` 目录（与旧版兼容），GPU 版装在 `<版本>-vulkan` / `<版本>-cuda`。启动时优先使用设置中选择的硬件版本，没有时回落到其它已安装版本。
+  - CLI 同步支持：`engine install chat --variant vulkan --allow-prerelease`。
+- **显卡层数设置。** “运行”页新增显卡层数：自动（交给 llama-server 按显存自动适配，新版默认）、仅 CPU、全部放显卡、自定义 1–999 层。旧版保存的运行偏好自动视为“自动”。
+- **额外启动参数（高级）。** 可填写如 `-t 8 --mlock --parallel 2`。只接受当前 llama-server `--help` 中实际列出的选项；不允许覆盖模型、地址、端口、显卡层数、上下文、缓存类型、API Key 等由 LocM 管理的参数；不经过 shell，最多 48 项。
+- **Hugging Face 下载源 / 国内镜像。** 设置页新增“模型下载源”：官方 huggingface.co、hf-mirror.com 镜像或自定义 HTTPS 镜像。作用于对话 GGUF 与画图/视频权重的搜索和下载；镜像只替换请求主机，文件仍按仓库元数据核对大小与 SHA-256，跳转只允许官方主机和所选镜像。
+- **启动失败诊断。** llama-server 的输出写入临时目录 `LocM/llama-server.log`（每次启动覆盖）。启动失败或超时时，错误信息附上最近日志，并针对显存/内存不足、模型架构不支持、CUDA/Vulkan 初始化失败给出处理建议。
+
+### 修复
+
+- **GPU 永远用不上：** v0.2.x 启动时总是强制传 `--n-gpu-layers 0`，即使用户选择了自己编译的 GPU 版 llama-server 也只用 CPU。现在默认不强制，由显卡层数设置决定。
+- **大模型被误判启动失败：** 就绪等待固定 45 秒，大模型从机械硬盘加载常超过这个时间就被结束。现在只要 `/health` 已回应“加载中”(503) 最多等 10 分钟，完全无回应 3 分钟后放弃。
+- **Linux 媒体引擎找不到安装包：** stable-diffusion.cpp 的 Linux 包名已从 `Ubuntu-26.04` 变为 `Ubuntu-24.04`，旧代码写死版本号导致无法安装。现在按命名规则匹配，同时出现多个 Ubuntu 版本时取最新。
+- **“最新版本”选错：** 已安装版本按字符串排序，`b9999` 会排在 `b13598` 之后而被当作最新。改为按版本号自然排序。
+- 移除界面中“当前仅 CPU、不调用 GPU”等已不准确的说明。
+
+### 验证与边界
+
+- Rust 测试：lib 14、main 24、desktop 114，共 152 项通过（`cargo test --features desktop`，Linux 构建环境；其中 1 项本地 Webhook 回环测试需在无 HTTP 代理环境下运行）；JavaScript `node --test ui/*.test.js` 88/88 通过；`cargo fmt` 已执行。
+- 新增测试覆盖：各平台各硬件版本资产的唯一匹配、CUDA 缺运行库时跳过、Linux 媒体包名、自然排序、运行库合并不覆盖主程序文件、旧清单/旧偏好兼容、显卡层数参数映射、额外参数白名单、下载源规范化与主机校验。
+- **未在真实 Windows 设备和真实显卡上验证** Vulkan/CUDA 引擎的安装与推理；CUDA 版需要较新的 NVIDIA 驱动，下载体积约 0.6–1 GB。安装包仍不含引擎或模型权重。
+- LocModel 3.8.5 中的知识库、技能、MCP、ComfyUI/WebUI 接入、PyTorch 视频与对口型、远程访问等模块本版未迁移。
+
 ## v0.2.17 更新
 
 - Agent 新增工作区目录树与文件变更清单；只读访问与工作区读写都需系统原生确认，并由 Rust 后端按任务会话、随机 256 位令牌、授权范围和规范化目录共同校验。令牌不持久化，重启后需重新确认；渲染器参数不能自行升级只读权限。公开网页搜索与读取为可选能力。
@@ -97,7 +129,7 @@
 - stable-diffusion.cpp 最新 Release `master-1106-532d2c1` 的 Windows CPU x64 资产为 `sd-master-532d2c1-bin-win-cpu-x64.zip`，18,358,541 bytes；GitHub API digest 为 `sha256:abef332cfca7861cc567910e79bedb70bfb2920bb4eedac97fcbb6db477f1596`。见[官方 Release](https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-1106-532d2c1)与[官方 Release API](https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/latest)。
 - llama.cpp 当前查到的带 Windows CPU x64 包为 `llama-b12498-bin-win-cpu-x64.zip`，25,520,902 bytes；GitHub API digest 为 `sha256:eeb67345805510a1a955430d559336a3c535345d9a19467bf89fa0a6a34d4173`。该版本是官方预览版；[官方 Release](https://github.com/ggml-org/llama.cpp/releases/tag/b12498)。稳定 `v1.0.0` Release 当前没有对应 CPU ZIP，因此默认安装不会悄悄退回预览版；若用户接受预览版，须显式传入 `--allow-prerelease`。稳定版搜索最多检查最新 500 个官方 Release 项。
 
-CPU x64 是目前唯一自动选择的硬件变体；CUDA、Vulkan、ARM64 和其他平台暂不自动选择。
+默认安装 CPU x64 版；自 v0.3.0 起可在概览页或 CLI `--variant` 选择 Vulkan / CUDA 官方构建（见上方 v0.3.0 更新）。ARM64 和其他平台暂不支持自动安装。
 
 ## 桌面 MVP（Tauri 2）
 
@@ -129,7 +161,7 @@ cargo build --locked --release --features desktop --bin local-engine-manager
 
 `tauri.conf.json` 为发行构建启用 Tauri NSIS bundle，`./scripts/build-windows-nsis.sh` 会在 Linux 上使用 `cargo-xwin` 和 `x86_64-pc-windows-msvc` 构建 Windows x64 安装器，输出位于 `target/x86_64-pc-windows-msvc/release/bundle/nsis/`。Windows 运行 LocM 仍需要 WebView2 Runtime；安装器配置为在 Runtime 缺失时联网下载并运行微软 Bootstrapper，因此它不是离线 Runtime 包。本版 Windows 安装器是交叉构建产物；实际运行依赖请以发行说明和最终二进制导入表为准，未在真实 Windows 设备启动验证。
 
-**尚未实现或验证的边界：** 操作系统级后台定时任务/系统通知，以及 Telegram、Server 酱、PushPlus、钉钉、飞书、Bark、QQ Webhook 和自定义 Webhook 的真实服务端连通性与实际送达；GPU 加速选择、Safetensors 转 GGUF/量化、图生图、媒体生成进度、视频结果预览、Linux `.deb`/AppImage 与 Windows MSI。推送实现目前只用本机回环 Mock 验证通用 Webhook 请求结构，不会在开发测试期间向真实渠道发送消息。PNG 应用内预览和只读作品索引已接入。Linux 定时任务由应用内调度，只在应用保持打开且本地模型运行时执行；关闭期间错过的周期会跳过。Agent 命令、覆盖和删除会在 Rust 后端弹出系统原生确认框；命令仍以当前用户权限运行，可能访问工作区外文件或网络，这不是操作系统级沙箱。v0.2.7 包含 Agent 问候/身份/能力问题的直接答复，以及本地模型健康检查和网络/HTTP 错误诊断改进；本版验证结果和平台限制见上方更新说明及[部署与运行手册](docs/DEPLOYMENT.md)。没有使用真实模型/媒体权重验证推理或图像/视频生成，交付包不包含模型或媒体权重。CI 目前只构建 CLI，不代表桌面 GUI 发布验证。
+**尚未实现或验证的边界：** 操作系统级后台定时任务/系统通知，以及 Telegram、Server 酱、PushPlus、钉钉、飞书、Bark、QQ Webhook 和自定义 Webhook 的真实服务端连通性与实际送达；Vulkan/CUDA 引擎在真实显卡上的实机验证（v0.3.0 已接入安装与选择）、Safetensors 转 GGUF/量化、图生图、媒体生成进度、视频结果预览、Linux `.deb`/AppImage 与 Windows MSI。推送实现目前只用本机回环 Mock 验证通用 Webhook 请求结构，不会在开发测试期间向真实渠道发送消息。PNG 应用内预览和只读作品索引已接入。Linux 定时任务由应用内调度，只在应用保持打开且本地模型运行时执行；关闭期间错过的周期会跳过。Agent 命令、覆盖和删除会在 Rust 后端弹出系统原生确认框；命令仍以当前用户权限运行，可能访问工作区外文件或网络，这不是操作系统级沙箱。v0.2.7 包含 Agent 问候/身份/能力问题的直接答复，以及本地模型健康检查和网络/HTTP 错误诊断改进；本版验证结果和平台限制见上方更新说明及[部署与运行手册](docs/DEPLOYMENT.md)。没有使用真实模型/媒体权重验证推理或图像/视频生成，交付包不包含模型或媒体权重。CI 目前只构建 CLI，不代表桌面 GUI 发布验证。
 
 ## 使用命令
 

@@ -14,7 +14,51 @@ pub struct RunPreferences {
     pub kv_cache_q8: bool,
     pub lan_access: bool,
     pub auto_restart: bool,
+    /// 显卡层数：auto（交给 llama-server 按显存自动适配）、cpu（不用显卡）、all（尽量全部放显卡）
+    /// 或 1–999 的整数。旧设置没有此字段时为 auto。
+    #[serde(default = "default_gpu_layers")]
+    pub gpu_layers: String,
+    /// 额外启动参数（高级），只允许当前 llama-server `--help` 中列出的选项。
+    #[serde(default)]
+    pub extra_args: String,
 }
+
+fn default_gpu_layers() -> String {
+    "auto".to_string()
+}
+
+/// 由 LocM 自己管理、不允许在额外参数里覆盖的选项。
+const MANAGED_OPTIONS: &[&str] = &[
+    "-m",
+    "--model",
+    "-mu",
+    "--model-url",
+    "-hf",
+    "-hfr",
+    "--hf-repo",
+    "--host",
+    "--port",
+    "--path",
+    "--api-key",
+    "--api-key-file",
+    "--ssl-key-file",
+    "--ssl-cert-file",
+    "-ngl",
+    "--gpu-layers",
+    "--n-gpu-layers",
+    "-c",
+    "--ctx-size",
+    "-fa",
+    "--flash-attn",
+    "-ctk",
+    "--cache-type-k",
+    "-ctv",
+    "--cache-type-v",
+    "--log-file",
+    "--slot-save-path",
+    "--media-path",
+];
+const MAX_EXTRA_ARGS: usize = 48;
 
 impl Default for RunPreferences {
     fn default() -> Self {
@@ -24,6 +68,8 @@ impl Default for RunPreferences {
             kv_cache_q8: false,
             lan_access: false,
             auto_restart: false,
+            gpu_layers: default_gpu_layers(),
+            extra_args: String::new(),
         }
     }
 }
@@ -41,6 +87,123 @@ pub struct ServerCapabilities {
     pub n_gpu_layers: bool,
     pub reasoning: bool,
     pub jinja: bool,
+    /// `--n-gpu-layers` 接受 auto/all（较新的 llama.cpp）。
+    #[serde(default)]
+    pub n_gpu_layers_auto: bool,
+    /// `--help` 中出现的全部选项，用于校验额外启动参数。
+    #[serde(default)]
+    pub options: Vec<String>,
+}
+
+fn collect_options(help: &str) -> Vec<String> {
+    let mut options: Vec<String> = help
+        .lines()
+        .flat_map(|line| {
+            line.split(|character: char| character.is_whitespace() || character == ',')
+                .map(|token| {
+                    token
+                        .trim_matches(['[', ']', '=', '|'])
+                        .split('=')
+                        .next()
+                        .unwrap_or_default()
+                        .to_string()
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|token| {
+            token.starts_with('-')
+                && token.len() > 1
+                && token != "--"
+                && token
+                    .trim_start_matches('-')
+                    .chars()
+                    .next()
+                    .is_some_and(|character| character.is_ascii_alphabetic())
+                && token
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        })
+        .collect();
+    options.sort();
+    options.dedup();
+    options
+}
+
+fn gpu_layers_line_mentions_auto(help: &str) -> bool {
+    help.lines().any(|line| {
+        line.contains("--n-gpu-layers") && line.contains("'auto'") && line.contains("'all'")
+    })
+}
+
+/// 把额外参数文本拆成参数列表：空白分隔，支持成对的双引号；不经过 shell。
+pub fn split_extra_args(text: &str) -> Result<Vec<String>, String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut in_quotes = false;
+    let mut has_token = false;
+    for character in text.chars() {
+        match character {
+            '"' => {
+                in_quotes = !in_quotes;
+                has_token = true;
+            }
+            c if c.is_whitespace() && !in_quotes => {
+                if has_token {
+                    args.push(std::mem::take(&mut current));
+                    has_token = false;
+                }
+            }
+            '\0' | '\n' | '\r' => return Err("额外参数不能包含控制字符".to_string()),
+            c => {
+                current.push(c);
+                has_token = true;
+            }
+        }
+    }
+    if in_quotes {
+        return Err("额外参数的双引号没有成对".to_string());
+    }
+    if has_token {
+        args.push(current);
+    }
+    if args.len() > MAX_EXTRA_ARGS {
+        return Err(format!("额外参数最多 {MAX_EXTRA_ARGS} 项"));
+    }
+    Ok(args)
+}
+
+/// 校验额外参数：选项必须出现在当前 llama-server 的 `--help` 中，且不能覆盖 LocM 管理的选项。
+pub fn validate_extra_args(
+    text: &str,
+    capabilities: &ServerCapabilities,
+) -> Result<Vec<String>, String> {
+    let args = split_extra_args(text)?;
+    for arg in &args {
+        if arg.len() > 512 {
+            return Err("单个额外参数过长".to_string());
+        }
+        let looks_like_option = arg.starts_with('-')
+            && arg
+                .trim_start_matches('-')
+                .chars()
+                .next()
+                .is_some_and(|character| character.is_ascii_alphabetic());
+        if !looks_like_option {
+            continue;
+        }
+        let name = arg.split('=').next().unwrap_or_default();
+        if MANAGED_OPTIONS.contains(&name) {
+            return Err(format!(
+                "额外参数不能包含 {name}；模型、地址、端口、显卡层数、上下文和缓存类型请在界面中设置"
+            ));
+        }
+        if !capabilities.options.iter().any(|option| option == name) {
+            return Err(format!(
+                "当前 llama-server 的 --help 没有列出 {name}；为避免启动失败，未传递"
+            ));
+        }
+    }
+    Ok(args)
 }
 
 fn has_option(help: &str, option: &str) -> bool {
@@ -69,6 +232,8 @@ pub fn parse_capabilities(help: &str) -> ServerCapabilities {
         n_gpu_layers: has_option(help, "--n-gpu-layers"),
         reasoning: has_option(help, "--reasoning"),
         jinja: has_option(help, "--jinja"),
+        n_gpu_layers_auto: gpu_layers_line_mentions_auto(help),
+        options: collect_options(help),
     }
 }
 
@@ -119,8 +284,9 @@ pub fn build_server_args(
         OsString::from("--port"),
         OsString::from(port.to_string()),
     ];
-    if capabilities.n_gpu_layers {
-        args.extend([OsString::from("--n-gpu-layers"), OsString::from("0")]);
+    match gpu_layers_argument(&preferences.gpu_layers, capabilities)? {
+        Some(value) => args.extend([OsString::from("--n-gpu-layers"), OsString::from(value)]),
+        None => {}
     }
     if capabilities.jinja {
         args.push(OsString::from("--jinja"));
@@ -170,7 +336,41 @@ pub fn build_server_args(
             OsString::from("q8_0"),
         ]);
     }
+    if !preferences.extra_args.trim().is_empty() {
+        args.extend(
+            validate_extra_args(&preferences.extra_args, capabilities)?
+                .into_iter()
+                .map(OsString::from),
+        );
+    }
     Ok(args)
+}
+
+/// 显卡层数参数。v0.2.x 总是传 `--n-gpu-layers 0`，即使用户装的是 GPU 版引擎也只用 CPU；
+/// 现在默认 auto：较新的 llama-server 自身默认就是 auto（并按显存自动适配），所以不额外传参。
+fn gpu_layers_argument(
+    value: &str,
+    capabilities: &ServerCapabilities,
+) -> Result<Option<String>, String> {
+    let value = value.trim();
+    if value.is_empty() || value == "auto" {
+        return Ok(None);
+    }
+    if !capabilities.n_gpu_layers {
+        return Err("当前 llama-server 不支持 --n-gpu-layers；请把显卡层数设为“自动”".to_string());
+    }
+    match value {
+        "cpu" | "0" => Ok(Some("0".to_string())),
+        "all" => Ok(Some(if capabilities.n_gpu_layers_auto {
+            "all".to_string()
+        } else {
+            "999".to_string()
+        })),
+        number => match number.parse::<u16>() {
+            Ok(layers) if (1..=999).contains(&layers) => Ok(Some(layers.to_string())),
+            _ => Err("显卡层数必须是 自动、仅 CPU、全部 或 1–999 的整数".to_string()),
+        },
+    }
 }
 
 pub fn private_ipv4_address(address: IpAddr) -> bool {
@@ -244,6 +444,7 @@ mod tests {
             kv_cache_q8: true,
             lan_access: true,
             auto_restart: true,
+            ..RunPreferences::default()
         };
         let args = build_server_args(
             Path::new("/models/model with spaces.gguf"),
@@ -262,8 +463,6 @@ mod tests {
                 "192.168.1.17",
                 "--port",
                 "8666",
-                "--n-gpu-layers",
-                "0",
                 "--jinja",
                 "--ctx-size",
                 "32768",
@@ -362,6 +561,7 @@ mod tests {
             kv_cache_q8: true,
             lan_access: false,
             auto_restart: false,
+            ..RunPreferences::default()
         };
         let args = build_server_args(
             Path::new("/tmp/fake model.gguf"),
@@ -395,6 +595,95 @@ mod tests {
         assert!(observed
             .windows(2)
             .any(|pair| pair == ["--cache-type-v", "q8_0"]));
+    }
+
+    const NEW_HELP: &str = "--model FNAME\n--host HOST\n--port PORT\n-ngl, --gpu-layers, --n-gpu-layers N   max. number of layers to store in VRAM, either an exact number, 'auto', or 'all' (default: auto)\n-fit, --fit [on|off]\n-t, --threads N\n--mlock\n-np, --parallel N\n";
+
+    fn args_for(preferences: &RunPreferences, help: &str) -> Result<Vec<String>, String> {
+        build_server_args(
+            Path::new("m.gguf"),
+            "127.0.0.1",
+            8666,
+            preferences,
+            &parse_capabilities(help),
+        )
+        .map(|args| args_as_strings(&args))
+    }
+
+    #[test]
+    fn gpu_layers_default_to_auto_and_no_longer_force_cpu() {
+        let args = args_for(&RunPreferences::default(), NEW_HELP).unwrap();
+        assert!(!args.iter().any(|arg| arg == "--n-gpu-layers"));
+        let args = args_for(&RunPreferences::default(), FULL_HELP).unwrap();
+        assert!(!args.iter().any(|arg| arg == "--n-gpu-layers"));
+    }
+
+    #[test]
+    fn gpu_layer_choices_map_to_verified_values() {
+        let mut preferences = RunPreferences::default();
+        preferences.gpu_layers = "cpu".into();
+        assert!(args_for(&preferences, NEW_HELP)
+            .unwrap()
+            .windows(2)
+            .any(|pair| pair == ["--n-gpu-layers", "0"]));
+        preferences.gpu_layers = "all".into();
+        assert!(args_for(&preferences, NEW_HELP)
+            .unwrap()
+            .windows(2)
+            .any(|pair| pair == ["--n-gpu-layers", "all"]));
+        assert!(args_for(&preferences, FULL_HELP)
+            .unwrap()
+            .windows(2)
+            .any(|pair| pair == ["--n-gpu-layers", "999"]));
+        preferences.gpu_layers = "24".into();
+        assert!(args_for(&preferences, NEW_HELP)
+            .unwrap()
+            .windows(2)
+            .any(|pair| pair == ["--n-gpu-layers", "24"]));
+        preferences.gpu_layers = "0x10".into();
+        assert!(args_for(&preferences, NEW_HELP).is_err());
+        preferences.gpu_layers = "24".into();
+        assert!(args_for(&preferences, "--model F\n--host H\n--port P\n").is_err());
+    }
+
+    #[test]
+    fn old_saved_preferences_deserialize_with_auto_gpu_layers() {
+        let preferences: RunPreferences = serde_json::from_str(
+            r#"{"context":"auto","flashAttention":"auto","kvCacheQ8":false,"lanAccess":false,"autoRestart":false}"#,
+        )
+        .unwrap();
+        assert_eq!(preferences.gpu_layers, "auto");
+        assert!(preferences.extra_args.is_empty());
+    }
+
+    #[test]
+    fn extra_args_are_limited_to_help_listed_unmanaged_options() {
+        let mut preferences = RunPreferences::default();
+        preferences.extra_args = "-t 8 --mlock --parallel 2".into();
+        let args = args_for(&preferences, NEW_HELP).unwrap();
+        assert!(args.ends_with(&[
+            "-t".to_string(),
+            "8".to_string(),
+            "--mlock".to_string(),
+            "--parallel".to_string(),
+            "2".to_string()
+        ]));
+        preferences.extra_args = "--port 9999".into();
+        assert!(args_for(&preferences, NEW_HELP)
+            .unwrap_err()
+            .contains("--port"));
+        preferences.extra_args = "--model=evil.gguf".into();
+        assert!(args_for(&preferences, NEW_HELP).is_err());
+        preferences.extra_args = "--not-a-real-flag".into();
+        assert!(args_for(&preferences, NEW_HELP)
+            .unwrap_err()
+            .contains("--help 没有列出"));
+        preferences.extra_args = "--threads \"8".into();
+        assert!(args_for(&preferences, NEW_HELP).is_err());
+        assert_eq!(
+            split_extra_args(r#"--alias "my model"  -t 4"#).unwrap(),
+            vec!["--alias", "my model", "-t", "4"]
+        );
     }
 
     #[test]

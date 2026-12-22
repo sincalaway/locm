@@ -1650,8 +1650,12 @@ fn engine_install_supported() -> bool {
 }
 
 #[tauri::command]
-async fn engine_latest(engine: String) -> Result<engine_manager::ReleaseInfo, String> {
-    tauri::async_runtime::spawn_blocking(move || engine_manager::desktop_latest(&engine))
+async fn engine_latest(
+    engine: String,
+    variant: Option<String>,
+) -> Result<engine_manager::ReleaseInfo, String> {
+    let variant = variant.unwrap_or_else(|| "cpu".to_string());
+    tauri::async_runtime::spawn_blocking(move || engine_manager::desktop_latest(&engine, &variant))
         .await
         .map_err(|error| format!("版本查询任务失败：{error}"))?
         .map_err(|error| error.to_string())
@@ -1663,20 +1667,28 @@ async fn engine_install(
     engine: String,
     allow_prerelease: bool,
     expected_tag: String,
+    variant: Option<String>,
 ) -> Result<Vec<engine_manager::EngineStatus>, String> {
     let progress_engine = canonical_engine_id(&engine).to_string();
+    let variant = variant.unwrap_or_else(|| "cpu".to_string());
     tauri::async_runtime::spawn_blocking(move || {
         let event_app = app.clone();
-        engine_manager::desktop_install(&engine, allow_prerelease, &expected_tag, move |event| {
-            let payload = EngineProgress {
-                engine: progress_engine.clone(),
-                phase: event.phase.to_string(),
-                completed: event.completed,
-                total: event.total,
-                attempt: event.attempt,
-            };
-            let _ = event_app.emit("engine-progress", payload);
-        })?;
+        engine_manager::desktop_install(
+            &engine,
+            &variant,
+            allow_prerelease,
+            &expected_tag,
+            move |event| {
+                let payload = EngineProgress {
+                    engine: progress_engine.clone(),
+                    phase: event.phase.to_string(),
+                    completed: event.completed,
+                    total: event.total,
+                    attempt: event.attempt,
+                };
+                let _ = event_app.emit("engine-progress", payload);
+            },
+        )?;
         engine_manager::desktop_statuses()
     })
     .await
@@ -2636,7 +2648,11 @@ async fn server_capabilities(app: AppHandle) -> Result<ServerCapabilities, Strin
     tauri::async_runtime::spawn_blocking(move || {
         let settings = desktop_backend::load_settings(&app)?;
         let statuses = engine_manager::desktop_statuses().map_err(|error| error.to_string())?;
-        let executable = locate_llama_server(&statuses, settings.llama_server_path.as_deref())?;
+        let executable = locate_llama_server(
+            &statuses,
+            settings.llama_server_path.as_deref(),
+            &settings.chat_engine_variant,
+        )?;
         probe_capabilities(&executable)
     })
     .await
@@ -2797,7 +2813,11 @@ async fn start_local_model(
             })?;
         drop(port_probe);
         let statuses = engine_manager::desktop_statuses().map_err(|error| error.to_string())?;
-        let executable = locate_llama_server(&statuses, settings.llama_server_path.as_deref())?;
+        let executable = locate_llama_server(
+            &statuses,
+            settings.llama_server_path.as_deref(),
+            &settings.chat_engine_variant,
+        )?;
         let capabilities = probe_capabilities(&executable)?;
         let args = build_server_args(
             Path::new(&model.path),
@@ -2841,13 +2861,79 @@ async fn start_local_model(
     .map_err(|error| format!("启动任务失败：{error}"))?
 }
 
+/// llama-server 的最近一次运行日志（每次启动覆盖），用于启动失败时给出真实原因。
+fn server_log_path() -> PathBuf {
+    std::env::temp_dir().join("LocM").join("llama-server.log")
+}
+
+fn server_log_handles() -> (Stdio, Stdio) {
+    let path = server_log_path();
+    let opened = path
+        .parent()
+        .map(fs::create_dir_all)
+        .unwrap_or(Ok(()))
+        .and_then(|()| fs::File::create(&path))
+        .and_then(|file| file.try_clone().map(|clone| (file, clone)));
+    match opened {
+        Ok((out, err)) => (Stdio::from(out), Stdio::from(err)),
+        Err(_) => (Stdio::null(), Stdio::null()),
+    }
+}
+
+/// 读取日志末尾若干行（最多约 2 KB），并附上常见原因提示。
+fn server_log_excerpt() -> String {
+    let Ok(bytes) = fs::read(server_log_path()) else {
+        return String::new();
+    };
+    let start = bytes.len().saturating_sub(16 * 1024);
+    let text = String::from_utf8_lossy(&bytes[start..]);
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let tail_start = lines.len().saturating_sub(12);
+    let mut tail = lines[tail_start..].join("\n");
+    if tail.len() > 2048 {
+        let mut cut = tail.len() - 2048;
+        while !tail.is_char_boundary(cut) {
+            cut += 1;
+        }
+        tail = tail[cut..].to_string();
+    }
+    if tail.is_empty() {
+        return String::new();
+    }
+    let lower = text.to_ascii_lowercase();
+    let hint = if lower.contains("out of memory")
+        || lower.contains("failed to allocate")
+        || lower.contains("cudamalloc failed")
+        || lower.contains("erroroutofdevicememory")
+    {
+        "\n提示：显存或内存不足。可把“显卡层数”调小或设为“仅 CPU”、缩小上下文，或换更小的量化。"
+    } else if lower.contains("unknown model architecture") || lower.contains("unknown architecture")
+    {
+        "\n提示：当前引擎版本不认识这个模型架构，请在概览页更新对话引擎。"
+    } else if lower.contains("cuda")
+        && (lower.contains("driver") || lower.contains("no cuda-capable"))
+    {
+        "\n提示：CUDA 初始化失败，请更新 NVIDIA 显卡驱动，或改用 Vulkan / CPU 版引擎。"
+    } else if lower.contains("vulkan") && lower.contains("error") {
+        "\n提示：Vulkan 初始化失败，请更新显卡驱动，或改用 CPU 版引擎。"
+    } else {
+        ""
+    };
+    format!("\n最近日志：\n{tail}{hint}")
+}
+
 fn spawn_server(executable: &Path, args: &[OsString]) -> Result<Child, String> {
     let mut command = Command::new(executable);
+    let (stdout, stderr) = server_log_handles();
     command
         .args(args)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdout(stdout)
+        .stderr(stderr);
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -2888,8 +2974,17 @@ fn wait_server_ready(
         .timeout(Duration::from_millis(700))
         .build()
         .map_err(|error| error.to_string())?;
-    let deadline = Instant::now() + Duration::from_secs(45);
-    while Instant::now() < deadline {
+    // 大模型从机械硬盘加载可能超过 1 分钟：进程存活且 /health 已回应“加载中”(503) 时最多等 10 分钟，
+    // 完全无回应时 3 分钟后放弃。v0.2.x 固定 45 秒，会误杀正在加载的大模型。
+    let started = Instant::now();
+    let silent_limit = Duration::from_secs(180);
+    let loading_limit = Duration::from_secs(600);
+    let mut seen_loading = false;
+    loop {
+        let elapsed = started.elapsed();
+        if elapsed >= loading_limit || (!seen_loading && elapsed >= silent_limit) {
+            break;
+        }
         if shutting_down.load(Ordering::Acquire) {
             return Err("LocM 正在关闭，已取消模型启动".to_string());
         }
@@ -2898,19 +2993,25 @@ fn wait_server_ready(
             .map_err(|error| format!("检查 llama-server 状态失败：{error}"))?
         {
             return Err(format!(
-                "llama-server 已退出，退出状态：{status}。请确认模型和引擎版本兼容。"
+                "llama-server 已退出，退出状态：{status}。请确认模型和引擎版本兼容。{}",
+                server_log_excerpt()
             ));
         }
-        if client
-            .get(&endpoint)
-            .send()
-            .is_ok_and(|response| response.status().is_success())
-        {
-            return Ok(());
+        if let Ok(response) = client.get(&endpoint).send() {
+            if response.status().is_success() {
+                return Ok(());
+            }
+            if response.status().as_u16() == 503 {
+                seen_loading = true;
+            }
         }
         thread::sleep(Duration::from_millis(250));
     }
-    Err("llama-server 未能在 45 秒内就绪；模型可能过大或与当前 CPU 引擎不兼容".to_string())
+    Err(format!(
+        "llama-server 未能在 {} 秒内就绪；模型可能过大、硬盘较慢或与当前引擎不兼容。{}",
+        started.elapsed().as_secs(),
+        server_log_excerpt()
+    ))
 }
 
 #[tauri::command]
@@ -3332,6 +3433,7 @@ fn notify_scheduled_task(
 fn locate_llama_server(
     statuses: &[engine_manager::EngineStatus],
     selected_path: Option<&str>,
+    preferred_variant: &str,
 ) -> Result<PathBuf, String> {
     if let Some(path) = selected_path {
         if !path.trim().is_empty() {
@@ -3348,8 +3450,19 @@ fn locate_llama_server(
         return Err("尚未安装 llama.cpp；请先到“引擎管理”安装对话引擎".to_string());
     }
     let root = PathBuf::from(&chat.install_path);
-    for version in chat.installed_versions.iter().rev() {
-        let version_root = root.join(&version.tag);
+    // 先找设置里选择的硬件版本（最新的在后），找不到再回落到任意已安装版本。
+    let preferred = chat
+        .installed_versions
+        .iter()
+        .rev()
+        .filter(|version| version.variant == preferred_variant);
+    let others = chat
+        .installed_versions
+        .iter()
+        .rev()
+        .filter(|version| version.variant != preferred_variant);
+    for version in preferred.chain(others) {
+        let version_root = root.join(&version.directory);
         if let Some(executable) = find_named_file(
             &version_root,
             if cfg!(windows) {
@@ -3472,6 +3585,8 @@ fn main() {
             delete_scheduled_task
         ])
         .setup(move |app| {
+            // 读取一次设置，让 Hugging Face 下载源在任何搜索/下载之前生效。
+            let _ = desktop_backend::load_settings(&app.handle());
             schedule_backend::skip_missed_runs(&app.handle())?;
             schedule_backend::start_worker(
                 app.handle().clone(),
